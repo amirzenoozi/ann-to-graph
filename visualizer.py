@@ -4,7 +4,7 @@ import numpy as np
 import networkx as nx
 
 
-def draw_network_from_adjacency_matrix(adjacency_matrix, layers=None):
+def draw_network_from_adjacency_matrix(adjacency_matrix, layers=None, output_filename=None):
     # Create a graph from the adjacency matrix
     G = nx.DiGraph(adjacency_matrix)
 
@@ -38,7 +38,9 @@ def draw_network_from_adjacency_matrix(adjacency_matrix, layers=None):
     num_nodes = G.number_of_nodes()
     num_edges = G.number_of_edges()
 
-    print(f"G Nodes: {num_nodes}")
-    print(f"G Edges: {num_edges}")
+    # print(f"G Nodes: {num_nodes}")
+    # print(f"G Edges: {num_edges}")
 
-    plt.show()
+    # Save the plot
+    plt.savefig(output_filename)
+    # plt.show()
