@@ -1,0 +1,9 @@
+.idea
+.venv
+/*/dataset
+/*/model_checkpoints/*.csv
+/*/model_checkpoints/*.json
+/*/model_checkpoints/*.pth
+/*/model_checkpoints/*.png
+/*/__pycache__
+__pycache__
