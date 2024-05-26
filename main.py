@@ -4,9 +4,8 @@ import visualizer
 from pathlib import Path
 from mnist.model import MLP
 from dog_vs_cat.model import DogVsCats
-import torch.nn as nn
-import torchvision.models as models
 import matrix as mx
+import scripts as sc
 from timeit import default_timer as timer
 
 
@@ -61,11 +60,13 @@ def main(args):
             'model_path': args.pth,
             'model_name': args.model
         }
-        mx.store_matrix_parameters(model_parameters, f'{output_filename}.json')
+        sc.store_matrix_parameters(model_parameters, f'{output_filename}.json')
+        degrees, probabilities = mx.calculate_degree_distribution(matrix, True)
+        mx.plot_degree_distribution(degrees, probabilities, file_name, f'{output_filename}_degree_distribution.png')
 
     if args.csv == 1:
         print('Storing the Adjacency Matrix as a CSV File...')
-        mx.store_adjacency_matrix(matrix, f'{output_filename}.csv')
+        sc.store_adjacency_matrix(matrix, f'{output_filename}.csv')
 
     if args.visualize == 1:
         print('Visualizing the Network...')

@@ -90,11 +90,33 @@ def extract_layer_information(model_layers, layers_nodes, size, last_layer):
     return local_last_layer, local_layers_nodes, local_size
 
 
-def store_adjacency_matrix(matrix, filename):
-    np.savetxt(filename, matrix)
+def calculate_degree_distribution(adjacency_matrix, weighted=False):
+    degrees = []
+    if weighted:
+        # Weighted graph: Sum the weights for each node
+        degrees = np.sum(adjacency_matrix, axis=1)
+    else:
+        # Unweighted graph: Count the non-zero entries for each node
+        degrees = np.count_nonzero(adjacency_matrix, axis=1)
+
+    if weighted:
+        # For weighted graphs, use histogram to calculate distribution
+        hist, bin_edges = np.histogram(degrees, bins='auto', density=True)
+        bin_centers = (bin_edges[:-1] + bin_edges[1:]) / 2
+        return bin_centers, hist
+    else:
+        # For unweighted graphs, use bincount to calculate distribution
+        degree_distribution = np.bincount(degrees)
+        probabilities = degree_distribution / len(adjacency_matrix)
+        return np.arange(len(probabilities)), probabilities
 
 
-def store_matrix_parameters(data, filename):
-    # Store Data in Json Format
-    with open(filename, 'w') as file:
-        json.dump(data, file)
+def plot_degree_distribution(degrees, probabilities, title, file_name):
+    plt.bar(range(len(probabilities)), probabilities, align='center')
+    plt.xlabel('Degree')
+    plt.ylabel('Probability')
+    plt.title(f'Degree Distribution of: {title}')
+    plt.savefig(file_name)
+    plt.show()
+
+
