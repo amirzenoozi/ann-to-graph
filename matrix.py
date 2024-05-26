@@ -111,12 +111,61 @@ def calculate_degree_distribution(adjacency_matrix, weighted=False):
         return np.arange(len(probabilities)), probabilities
 
 
-def plot_degree_distribution(degrees, probabilities, title, file_name):
+def plot_degree_distribution(degrees, probabilities, title, file_name, visualize):
     plt.bar(range(len(probabilities)), probabilities, align='center')
     plt.xlabel('Degree')
     plt.ylabel('Probability')
     plt.title(f'Degree Distribution of: {title}')
     plt.savefig(file_name)
-    plt.show()
+    if visualize == 1:
+        plt.show()
 
 
+def plot_centrality_histogram(centrality_metric, title, file_name, visualize):
+    values = list(centrality_metric.values())
+    plt.hist(values, bins=10, edgecolor='black')
+    plt.title(title)
+    plt.xlabel('Centrality Value')
+    plt.ylabel('Frequency')
+    plt.savefig(file_name)
+    if visualize == 1:
+        plt.show()
+
+
+def create_graph_from_adjacency_matrix(adjacency_matrix):
+    G = nx.Graph()
+    size = len(adjacency_matrix)
+    for i in range(size):
+        for j in range(size):
+            if adjacency_matrix[i, j] != 0:
+                G.add_edge(i, j, weight=adjacency_matrix[i, j])
+    return G
+
+
+def rank_nodes(centrality_metric):
+    return sorted(centrality_metric.items(), key=lambda item: item[1], reverse=True)
+
+
+def calculate_centrality_metrics(adjacency_matrix):
+    # Create the graph from the adjacency matrix
+    G = create_graph_from_adjacency_matrix(adjacency_matrix)
+
+    # Degree centrality
+    degree_centrality = nx.degree_centrality(G)
+    # Betweenness centrality
+    betweenness_centrality = nx.betweenness_centrality(G, weight='weight')
+    # Eigenvector centrality
+    eigenvector_centrality = nx.eigenvector_centrality(G, weight='weight', max_iter=1000, tol=1e-06)
+
+    return degree_centrality, betweenness_centrality, eigenvector_centrality
+
+
+def calculate_largest_connected_component_size(adjacency_matrix):
+    # Create the graph from the adjacency matrix
+    G = create_graph_from_adjacency_matrix(adjacency_matrix)
+
+    # Find the largest connected component
+    largest_cc = max(nx.connected_components(G), key=len)
+
+    # Return the size of the largest connected component
+    return len(largest_cc)

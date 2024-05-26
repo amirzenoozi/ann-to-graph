@@ -52,17 +52,31 @@ def main(args):
     # Model Parameters to be stored in JSON
     if args.json == 1:
         print('Storing the Model Parameters in a JSON File...')
+        degrees, probabilities = mx.calculate_degree_distribution(matrix, True)
+        degree_centrality, betweenness_centrality, eigenvector_centrality = mx.calculate_centrality_metrics(matrix)
+        largest_cc_size = mx.calculate_largest_connected_component_size(matrix)
         model_parameters = {
             'nodes': nodes,
             'edges': edges,
             'time': end_time - start_time,
             'csv': f'{output_filename}.csv',
             'model_path': args.pth,
-            'model_name': args.model
+            'model_name': args.model,
+            'largest_connected_component_size': largest_cc_size,
         }
+
         sc.store_matrix_parameters(model_parameters, f'{output_filename}.json')
-        degrees, probabilities = mx.calculate_degree_distribution(matrix, True)
-        mx.plot_degree_distribution(degrees, probabilities, file_name, f'{output_filename}_degree_distribution.png')
+        mx.plot_degree_distribution(degrees, probabilities, file_name, f'{output_filename}_degree_distribution.png', args.visualize)
+
+        # Centrality Ranking of the Nodes with 3 different methods
+        degree_ranking = mx.rank_nodes(degree_centrality)
+        betweenness_ranking = mx.rank_nodes(betweenness_centrality)
+        eigenvector_ranking = mx.rank_nodes(eigenvector_centrality)
+
+        # Draw ranking Plot
+        mx.plot_centrality_histogram(degree_centrality, 'Degree Centrality Distribution', f'{output_filename}_degree_centrality.png', args.visualize)
+        mx.plot_centrality_histogram(betweenness_centrality, 'Betweenness Centrality Distribution', f'{output_filename}_betweenness_centrality.png', args.visualize)
+        mx.plot_centrality_histogram(eigenvector_centrality, 'Eigenvector Centrality Distribution', f'{output_filename}_eigenvector_centrality.png', args.visualize)
 
     if args.csv == 1:
         print('Storing the Adjacency Matrix as a CSV File...')
