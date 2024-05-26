@@ -1,7 +1,25 @@
 import torch.nn as nn
 import matplotlib.pyplot as plt
 import numpy as np
+import json
 import networkx as nx
+
+
+def split_layers(model):
+    feature_layers = []
+    classification_layers = []
+    is_classification = False
+
+    for layer in model.children():
+        if isinstance(layer, nn.Linear):
+            is_classification = True
+
+        if is_classification:
+            classification_layers.append(layer)
+        else:
+            feature_layers.append(layer)
+
+    return feature_layers, classification_layers
 
 
 def extract_adjacency_matrix(model):
@@ -12,7 +30,7 @@ def extract_adjacency_matrix(model):
     layers_nodes = []
     size = 0
 
-    last_layer, layers_nodes, size = extract_layer_information(model.children(), layers_nodes, size, last_layer)
+    last_layer, layers_nodes, size = extract_layer_information(model, layers_nodes, size, last_layer)
 
     size += last_layer.weight.shape[0]
     layers_nodes.append(last_layer.weight.shape[0])
@@ -22,13 +40,21 @@ def extract_adjacency_matrix(model):
 
     # Update the adjacency matrix based on connections
     layer_number = 0
-    for layer in list(model.children())[-1]:
+    for layer in list(model):
         try:
             num_outputs, num_inputs, *rest = layer.weight.shape
             for i in range(num_inputs):
                 for j in range(num_outputs):
                     i_index, j_index = sum(layers_nodes[0: layer_number]) + i, sum(layers_nodes[0: layer_number + 1]) + j
-                    weight = layer.weight[j, i].item()
+
+                    # For convolutional layers, reduce kernel to single value
+                    if len(rest) > 0:
+                        weight = layer.weight[j, i].view(-1).mean().item()
+
+                    # For fully connected layers
+                    else:
+                        weight = layer.weight[j, i].item()
+
                     adjacency_matrix[i_index, j_index] = weight
             layer_number += 1
         except AttributeError:
@@ -62,3 +88,13 @@ def extract_layer_information(model_layers, layers_nodes, size, last_layer):
             pass
 
     return local_last_layer, local_layers_nodes, local_size
+
+
+def store_adjacency_matrix(matrix, filename):
+    np.savetxt(filename, matrix)
+
+
+def store_matrix_parameters(data, filename):
+    # Store Data in Json Format
+    with open(filename, 'w') as file:
+        json.dump(data, file)
