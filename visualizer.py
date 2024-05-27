@@ -12,7 +12,7 @@ def draw_network_from_adjacency_matrix(adjacency_matrix, layers=None, output_fil
     largest_layer_index = layers.index(max(layers))
     for index, layer in enumerate(layers):
         for node in range(sum(layers[0:index]), sum(layers[0:index + 1])):
-            G.nodes[node]["name"] = f"Layer_{index + 1}_Neuron_{node + 1}"
+            G.nodes[node]["name"] = f"l_{index + 1}_n_{node + 1}"
             scale_factor = 2.5 if index == largest_layer_index else 1
             G.nodes[node]["pos"] = (index, node * scale_factor)
 
