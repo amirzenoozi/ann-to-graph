@@ -112,22 +112,48 @@ def calculate_degree_distribution(adjacency_matrix, weighted=False):
 
 
 def plot_degree_distribution(degrees, probabilities, title, file_name, visualize):
-    plt.bar(range(len(probabilities)), probabilities, align='center')
-    plt.xlabel('Degree')
-    plt.ylabel('Probability')
-    plt.title(f'Degree Distribution of: {title}')
+    plt.figure(figsize=(10, 6))
+    bar_width = 0.02  # Set bar width less than 1 to add space between bars
+    plt.plot(degrees, probabilities, marker='o', linestyle='-', color='#D4D4D4', markersize=5, label='Degree Probability')
+    plt.bar(degrees, probabilities, width=bar_width, color='#1F77B4', align='center', edgecolor='#113652', label='Degree Probability')
+    plt.xlabel('Degree', fontsize=14)
+    plt.ylabel('Probability', fontsize=14)
+    plt.title(f'Degree Distribution of: {title}', fontsize=16)
+    plt.grid(axis='y', linestyle='--', alpha=0.7)
+
+    for i, txt in enumerate(probabilities):
+        plt.annotate(f'{txt:.2f}', (degrees[i], probabilities[i]), textcoords="offset points", xytext=(0, 10), ha='center', fontsize=10)
+
+    plt.tight_layout()
     plt.savefig(file_name)
+
     if visualize == 1:
         plt.show()
 
 
 def plot_centrality_histogram(centrality_metric, title, file_name, visualize):
+    plt.figure(figsize=(10, 6))
+    bar_width = 0.02  # Set bar width less than 1 to add space between bars
     values = list(centrality_metric.values())
-    plt.hist(values, bins=10, edgecolor='black')
-    plt.title(title)
-    plt.xlabel('Centrality Value')
-    plt.ylabel('Frequency')
+    plt.hist(values, bins=10, edgecolor='#113652', color='#1F77B4', alpha=0.7)
+
+    # Add labels and title
+    plt.xlabel('Centrality Value', fontsize=14)
+    plt.ylabel('Frequency', fontsize=14)
+    plt.title(title, fontsize=16)
+
+    # Add grid for better readability
+    plt.grid(axis='y', linestyle='--', alpha=0.7)
+
+    # Annotate histogram bars with frequency values
+    counts, bins, patches = plt.hist(values, bins=10, edgecolor='#113652', color='#1F77B4', alpha=0.7)
+    for count, patch in zip(counts, patches):
+        height = patch.get_height()
+        plt.text(patch.get_x() + patch.get_width() / 2, height + 0.5, f'{int(height)}', ha='center', fontsize=10)
+
+    plt.tight_layout()
     plt.savefig(file_name)
+
     if visualize == 1:
         plt.show()
 
