@@ -25,7 +25,7 @@ python main.py -P <model_path> -M <model_name> -J <save_as_json> -C <save_as_csv
 
 where:
 - `model_path` is the path to the trained model.
-- `model_name` is the name of the model (MNIST / DogVsCat).
+- `model_name` is the name of the model (MNIST / DogVsCat / SMNIST).
 - `save_as_json` is a flag to save the adjacency matrix as a JSON file.
 - `save_as_csv` is a flag to save the adjacency matrix as a CSV file.
 - `visualize` is a flag to visualize the adjacency matrix.

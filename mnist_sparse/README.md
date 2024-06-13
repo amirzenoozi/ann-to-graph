@@ -1,4 +1,4 @@
-# MNIST Classification
+# SparseMNIST Classification
 In this directory, we will build a simple neural network to classify the MNIST dataset.
 
 ## Dataset
