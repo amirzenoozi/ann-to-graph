@@ -2,7 +2,7 @@ import matplotlib.pyplot as plt
 import networkx as nx
 
 
-def draw_network_from_adjacency_matrix(adjacency_matrix, layers=None, output_filename=None):
+def draw_network_from_adjacency_matrix(adjacency_matrix, layers=None, output_filename=None, visualize=False):
     # Create a graph from the adjacency matrix
     G = nx.DiGraph(adjacency_matrix)
 
@@ -41,4 +41,6 @@ def draw_network_from_adjacency_matrix(adjacency_matrix, layers=None, output_fil
 
     # Save the plot
     plt.savefig(output_filename)
-    # plt.show()
+
+    if visualize:
+        plt.show()

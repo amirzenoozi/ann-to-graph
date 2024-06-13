@@ -35,7 +35,7 @@ def parse_args():
 def main(args):
     # Load MNIST dataset
     transform = transforms.Compose([transforms.Grayscale(), transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))])
-    train_dataset = datasets.MNIST(root=args.dataset, train=True, download=True, transform=transform)
+    train_dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=2)
 
     # Initialize the model, loss function, and optimizer

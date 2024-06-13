@@ -4,6 +4,7 @@ import visualizer
 from pathlib import Path
 from mnist.model import MLP
 from dog_vs_cat.model import DogVsCats
+from mnist_sparse.model import SparseMLP
 import matrix as mx
 import scripts as sc
 from timeit import default_timer as timer
@@ -13,7 +14,7 @@ def parse_args():
     desc = "Visualize the Neural Network Architecture from a PyTorch Model Checkpoint"
     parser = argparse.ArgumentParser(description=desc)
     parser.add_argument('-P', '--pth', type=str, default='./models/mlp_model.pth', help='What is Your Model Path?')
-    parser.add_argument('-M', '--model', type=str, default='MNIST', help='MNIST or DogVsCat?', choices=['MNIST', 'DogVsCat'])
+    parser.add_argument('-M', '--model', type=str, default='MNIST', help='MNIST or DogVsCat?', choices=['MNIST', 'DogVsCat', 'SMNIST'])
     parser.add_argument('-J', '--json', type=int, default=0, help='Save the Json Parameters? (1/0)', choices=[0, 1])
     parser.add_argument('-C', '--csv', type=int, default=0, help='Save the Matrix as a CSV File? (1/0)', choices=[0, 1])
     parser.add_argument('-V', '--visualize', type=int, default=0, help='Visualize the Network? (1/0)', choices=[0, 1])
@@ -29,6 +30,11 @@ def main(args):
         model = MLP(input_size, hidden_size, output_size)
     elif args.model == 'DogVsCat':
         model = DogVsCats()
+    elif args.model == 'SMNIST':
+        input_size = 28 * 28
+        hidden_size = 3
+        output_size = 10
+        model = SparseMLP(input_size, hidden_size, output_size)
     else:
         print('Model not found!')
         return
@@ -41,6 +47,20 @@ def main(args):
 
     # Load the saved model state dictionary from a .pth file
     checkpoint = torch.load(checkpoint_path)
+
+    # Apply the masks to the original weights
+    if args.model == 'SMNIST':
+        for key in list(checkpoint.keys()):
+            if 'weight_orig' in key:
+                # Compute the sparse weights
+                sparse_weights = checkpoint[key] * checkpoint[key.replace('weight_orig', 'weight_mask')]
+                # Assign the sparse weights to the corresponding key
+                checkpoint[key.replace('_orig', '')] = sparse_weights
+                # Remove the original and mask keys from the state_dict
+                del checkpoint[key]
+                del checkpoint[key.replace('weight_orig', 'weight_mask')]
+
+    # Load the checkpoint into the model
     model.load_state_dict(checkpoint)
 
     # Extract the adjacency matrix from the model
@@ -82,9 +102,8 @@ def main(args):
         print('Storing the Adjacency Matrix as a CSV File...')
         sc.store_adjacency_matrix(matrix, f'{output_filename}.csv')
 
-    if args.visualize == 1:
-        print('Visualizing the Network...')
-        visualizer.draw_network_from_adjacency_matrix(matrix, layers, f'{output_filename}.png')
+    print('Visualizing the Network...')
+    visualizer.draw_network_from_adjacency_matrix(matrix, layers, f'{output_filename}.png', args.visualize)
 
 
 if __name__ == '__main__':
