@@ -5,10 +5,11 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import torch.nn.utils.prune as tprune
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, random_split
 from torchvision import datasets, transforms
 from torch.multiprocessing import freeze_support
 from model import SparseMLP
+from early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
 torch.manual_seed(42)
@@ -35,13 +36,24 @@ def parse_args():
 
 
 def main(args):
+    # Check if GPU is available
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    print(f'Using device: {device}')
+
     # Load MNIST dataset
     transform = transforms.Compose([transforms.Grayscale(), transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))])
-    train_dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
+    dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
+
+    # Split dataset into training and validation sets
+    train_size = int(0.8 * len(dataset))
+    val_size = len(dataset) - train_size
+    train_dataset, val_dataset = random_split(dataset, [train_size, val_size])
+
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=2)
+    val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
 
     # Initialize the model, loss function, and optimizer
-    model = SparseMLP(input_size, hidden_size, output_size)
+    model = SparseMLP(input_size, hidden_size, output_size).to(device)
     # Apply pruning to the first layer of the model
     tprune.l1_unstructured(model.fc1, name='weight', amount=sparsity_amount)
 
@@ -52,10 +64,15 @@ def main(args):
     checkpoint_dir = 'model_checkpoints'
     os.makedirs(checkpoint_dir, exist_ok=True)
 
+    # Early stopping object
+    early_stopping = EarlyStopping(patience=5, min_delta=0.01)
+
     # Training loop
     for epoch in range(args.epochs):
+        model.train()
         total_loss = 0
         for inputs, labels in train_loader:
+            inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(-1, input_size)
             optimizer.zero_grad()
             outputs = model(inputs)
@@ -63,12 +80,32 @@ def main(args):
             loss.backward()
             optimizer.step()
             total_loss += loss.item()
-        
-        print(f'Epoch {epoch + 1}/{epochs}, Loss: {total_loss / len(train_loader)}')
+
+        avg_train_loss = total_loss / len(train_loader)
+        # Validation loop
+        model.eval()
+        val_loss = 0
+        with torch.no_grad():
+            for inputs, labels in val_loader:
+                inputs, labels = inputs.to(device), labels.to(device)
+                inputs = inputs.view(-1, input_size)
+                outputs = model(inputs)
+                loss = criterion(outputs, labels)
+                val_loss += loss.item()
+
+        avg_val_loss = val_loss / len(val_loader)
+
+        print(f'Epoch {epoch + 1}/{args.epochs}, Loss: {total_loss / len(train_loader)}')
 
         # Save the model checkpoint
         checkpoint_path = os.path.join(checkpoint_dir, f'model_epoch_{epoch + 1}.pth')
         torch.save(model.state_dict(), checkpoint_path)
+
+        # Early stopping
+        early_stopping(avg_val_loss)
+        if early_stopping.early_stop:
+            print("Early stopping")
+            break
 
 
 if __name__ == '__main__':
