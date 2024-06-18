@@ -67,6 +67,11 @@ def main(args):
     start_time = timer()
     feature_layers, classification_layers = mx.split_layers(model)
     matrix, nodes, edges, layers = mx.extract_adjacency_matrix(classification_layers)
+
+    if args.visualize == 1:
+        print(f"Number of Nodes: {nodes}")
+        print(f"Number of Edges: {edges}")
+
     end_time = timer()
 
     # Model Parameters to be stored in JSON

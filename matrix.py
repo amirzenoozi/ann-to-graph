@@ -1,7 +1,6 @@
 import torch.nn as nn
 import matplotlib.pyplot as plt
 import numpy as np
-import json
 import networkx as nx
 
 
@@ -63,11 +62,7 @@ def extract_adjacency_matrix(model):
     num_nodes = size
     num_edges = np.count_nonzero(adjacency_matrix)
 
-    print(f"Number of Nodes: {num_nodes}")
-    print(f"Number of Edges: {num_edges}")
-
     return adjacency_matrix, num_nodes, num_edges, layers_nodes
-    # return [], 0, 0, []
 
 
 def extract_layer_information(model_layers, layers_nodes, size, last_layer):
