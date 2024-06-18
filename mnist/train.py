@@ -34,6 +34,10 @@ def parse_args():
 
 
 def main(args):
+    # Check if GPU is available
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    print(f'Using device: {device}')
+
     # Load MNIST dataset
     transform = transforms.Compose([transforms.Grayscale(), transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))])
     dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
@@ -47,7 +51,7 @@ def main(args):
     val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
 
     # Initialize the model, loss function, and optimizer
-    model = MLP(input_size, hidden_size, output_size)
+    model = MLP(input_size, hidden_size, output_size).to(device)
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.SGD(model.parameters(), lr=args.learning_rate)
 
@@ -60,8 +64,10 @@ def main(args):
 
     # Training loop
     for epoch in range(args.epochs):
+        model.train()
         total_loss = 0
         for inputs, labels in train_loader:
+            inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(-1, input_size)
             optimizer.zero_grad()
             outputs = model(inputs)
@@ -76,6 +82,7 @@ def main(args):
         val_loss = 0
         with torch.no_grad():
             for inputs, labels in val_loader:
+                inputs, labels = inputs.to(device), labels.to(device)
                 inputs = inputs.view(-1, input_size)
                 outputs = model(inputs)
                 loss = criterion(outputs, labels)
