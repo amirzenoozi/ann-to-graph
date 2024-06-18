@@ -1,5 +1,6 @@
 .idea
 .venv
+*.csv
 /*/dataset
 /*/model_checkpoints/*.csv
 /*/model_checkpoints/*.json
