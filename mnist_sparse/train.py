@@ -5,6 +5,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import torch.nn.utils.prune as tprune
+from datetime import datetime
 from torch.utils.data import DataLoader, random_split
 from torchvision import datasets, transforms
 from torch.multiprocessing import freeze_support
@@ -98,7 +99,12 @@ def main(args):
         print(f'Epoch {epoch + 1}/{args.epochs}, Loss: {total_loss / len(train_loader)}')
 
         # Save the model checkpoint
-        checkpoint_path = os.path.join(checkpoint_dir, f'model_epoch_{epoch + 1}.pth')
+        current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+        target_directory = os.path.join(checkpoint_dir, current_date)
+        if not os.path.exists(target_directory):
+            os.makedirs(target_directory)
+
+        checkpoint_path = os.path.join(target_directory, f'model_epoch_{epoch + 1}.pth')
         torch.save(model.state_dict(), checkpoint_path)
 
         # Early stopping
