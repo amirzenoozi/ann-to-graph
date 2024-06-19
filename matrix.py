@@ -174,7 +174,7 @@ def calculate_centrality_metrics(adjacency_matrix):
     # Degree centrality
     degree_centrality = nx.degree_centrality(G)
     # Betweenness centrality
-    betweenness_centrality = nx.betweenness_centrality(G, weight='weight')
+    betweenness_centrality = nx.betweenness_centrality(G, weight='weight', normalized=True)
     # Eigenvector centrality
     eigenvector_centrality = nx.eigenvector_centrality(G, weight='weight', max_iter=1000, tol=1e-06)
 
