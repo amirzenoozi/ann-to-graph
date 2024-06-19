@@ -1,5 +1,7 @@
 import csv
 import argparse
+import os.path
+
 import torch
 from tqdm import tqdm
 from pathlib import Path
@@ -64,19 +66,29 @@ def main(args):
         # Extract the adjacency matrix from the model
         feature_layers, classification_layers = mx.split_layers(model)
         matrix, nodes, edges, layers = mx.extract_adjacency_matrix(classification_layers)
-        degree_centrality, betweenness_centrality, eigenvector_centrality = mx.calculate_centrality_metrics(matrix)
+        in_degree_centrality, out_degree_centrality, betweenness_centrality, eigenvector_centrality = mx.calculate_centrality_metrics(matrix)
 
         # Sorted Degree Centrality Metrics
-        sorted_degree_centrality = sorted(degree_centrality.items())
-        degree_centrality_values = [item[1] for item in sorted_degree_centrality]
+        sorted_in_degree_centrality = sorted(in_degree_centrality.items())
+        in_degree_centrality_values = [item[1] for item in sorted_in_degree_centrality]
+
+        # Sorted Degree Centrality Metrics
+        sorted_out_degree_centrality = sorted(out_degree_centrality.items())
+        out_degree_centrality_values = [item[1] for item in sorted_out_degree_centrality]
 
         # Sorted Betweenness Centrality Metrics
         sorted_betweenness_centrality = sorted(betweenness_centrality.items())
         betweenness_centrality_values = [item[1] for item in sorted_betweenness_centrality]
 
+        # Sorted Eigenvector Centrality Metrics
+        sorted_eigenvector_centrality = sorted(eigenvector_centrality.items())
+        eigenvector_centrality_values = [item[1] for item in sorted_eigenvector_centrality]
+
         # Write the metrics to a CSV file
-        sc.write_all_epochs_to_csv(f'degree_centrality_{args.pth_start}_{args.pth_end}.csv', pth_file, degree_centrality_values)
-        sc.write_all_epochs_to_csv(f'betweenness_centrality_{args.pth_start}_{args.pth_end}.csv', pth_file, betweenness_centrality_values)
+        sc.write_all_epochs_to_csv(os.path.join(checkpoint_parent_dir, f'in_degree_centrality_{args.pth_start}_{args.pth_end}.csv'), pth_file, in_degree_centrality_values)
+        sc.write_all_epochs_to_csv(os.path.join(checkpoint_parent_dir, f'out_degree_centrality_{args.pth_start}_{args.pth_end}.csv'), pth_file, out_degree_centrality_values)
+        sc.write_all_epochs_to_csv(os.path.join(checkpoint_parent_dir, f'betweenness_centrality_{args.pth_start}_{args.pth_end}.csv'), pth_file, betweenness_centrality_values)
+        sc.write_all_epochs_to_csv(os.path.join(checkpoint_parent_dir, f'eigenvector_centrality_{args.pth_start}_{args.pth_end}.csv'), pth_file, eigenvector_centrality_values)
 
 
 
