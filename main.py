@@ -78,7 +78,7 @@ def main(args):
     if args.json == 1:
         print('Storing the Model Parameters in a JSON File...')
         degrees, probabilities = mx.calculate_degree_distribution(matrix, True)
-        degree_centrality, betweenness_centrality, eigenvector_centrality = mx.calculate_centrality_metrics(matrix)
+        in_degree_centrality, out_degree_centrality, betweenness_centrality, eigenvector_centrality = mx.calculate_centrality_metrics(matrix)
         largest_cc_size = mx.calculate_largest_connected_component_size(matrix)
         model_parameters = {
             'nodes': nodes,
@@ -94,12 +94,14 @@ def main(args):
         mx.plot_degree_distribution(degrees, probabilities, file_name, f'{output_filename}_degree_distribution.png', args.visualize)
 
         # Centrality Ranking of the Nodes with 3 different methods
-        degree_ranking = mx.rank_nodes(degree_centrality)
+        in_degree_ranking = mx.rank_nodes(in_degree_centrality)
+        out_degree_ranking = mx.rank_nodes(out_degree_centrality)
         betweenness_ranking = mx.rank_nodes(betweenness_centrality)
         eigenvector_ranking = mx.rank_nodes(eigenvector_centrality)
 
         # Draw ranking Plot
-        mx.plot_centrality_histogram(degree_centrality, 'Degree Centrality Distribution', f'{output_filename}_degree_centrality.png', args.visualize)
+        mx.plot_centrality_histogram(in_degree_centrality, 'InDegree Centrality Distribution', f'{output_filename}_in_degree_centrality.png', args.visualize)
+        mx.plot_centrality_histogram(out_degree_centrality, 'OutDegree Centrality Distribution', f'{output_filename}_out_degree_centrality.png', args.visualize)
         mx.plot_centrality_histogram(betweenness_centrality, 'Betweenness Centrality Distribution', f'{output_filename}_betweenness_centrality.png', args.visualize)
         mx.plot_centrality_histogram(eigenvector_centrality, 'Eigenvector Centrality Distribution', f'{output_filename}_eigenvector_centrality.png', args.visualize)
 

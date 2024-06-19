@@ -154,7 +154,7 @@ def plot_centrality_histogram(centrality_metric, title, file_name, visualize):
 
 
 def create_graph_from_adjacency_matrix(adjacency_matrix):
-    G = nx.Graph()
+    G = nx.DiGraph()
     size = len(adjacency_matrix)
     for i in range(size):
         for j in range(size):
@@ -172,13 +172,15 @@ def calculate_centrality_metrics(adjacency_matrix):
     G = create_graph_from_adjacency_matrix(adjacency_matrix)
 
     # Degree centrality
-    degree_centrality = nx.degree_centrality(G)
+    in_degree_centrality = nx.in_degree_centrality(G)
+    out_degree_centrality = nx.out_degree_centrality(G)
+
     # Betweenness centrality
     betweenness_centrality = nx.betweenness_centrality(G, weight='weight', normalized=True)
     # Eigenvector centrality
     eigenvector_centrality = nx.eigenvector_centrality(G, weight='weight', max_iter=1000, tol=1e-06)
 
-    return degree_centrality, betweenness_centrality, eigenvector_centrality
+    return in_degree_centrality, out_degree_centrality, betweenness_centrality, eigenvector_centrality
 
 
 def calculate_largest_connected_component_size(adjacency_matrix):
