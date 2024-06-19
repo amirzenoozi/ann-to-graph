@@ -2,6 +2,7 @@ import argparse
 import os
 import pathlib
 import torch
+import json
 import torch.nn as nn
 import torch.optim as optim
 import torch.nn.utils.prune as tprune
@@ -65,8 +66,18 @@ def main(args):
     checkpoint_dir = 'model_checkpoints'
     os.makedirs(checkpoint_dir, exist_ok=True)
 
+    # Training information
+    training_info = {
+        'total_epochs': args.epochs,
+        'epochs': {},
+    }
+
     # Early stopping object
     early_stopping = EarlyStopping(patience=5, min_delta=0.01)
+    current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+    target_directory = os.path.join(checkpoint_dir, current_date)
+    if not os.path.exists(target_directory):
+        os.makedirs(target_directory)
 
     # Training loop
     for epoch in range(args.epochs):
@@ -99,19 +110,20 @@ def main(args):
         print(f'Epoch {epoch + 1}/{args.epochs}, Loss: {total_loss / len(train_loader)}')
 
         # Save the model checkpoint
-        current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-        target_directory = os.path.join(checkpoint_dir, current_date)
-        if not os.path.exists(target_directory):
-            os.makedirs(target_directory)
-
         checkpoint_path = os.path.join(target_directory, f'model_epoch_{epoch + 1}.pth')
         torch.save(model.state_dict(), checkpoint_path)
+
+        # Store the training information
+        training_info['epochs'][epoch] = total_loss / len(train_loader)
 
         # Early stopping
         early_stopping(avg_val_loss)
         if early_stopping.early_stop:
-            print("Early stopping")
-            break
+            print("Early stopping in epoch: ", epoch)
+            # break
+
+    with open(os.path.join(target_directory, 'model.json'), 'w') as file:
+        json.dump(training_info, file)
 
 
 if __name__ == '__main__':
