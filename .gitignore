@@ -2,6 +2,7 @@
 .venv
 *.csv
 /*/dataset
+/*/model_checkpoints/*/
 /*/model_checkpoints/*.csv
 /*/model_checkpoints/*.json
 /*/model_checkpoints/*.pth
