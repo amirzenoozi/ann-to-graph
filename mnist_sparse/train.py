@@ -5,6 +5,7 @@ import torch
 import json
 import torch.nn as nn
 import torch.optim as optim
+import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
 from datetime import datetime
 from torch.utils.data import DataLoader, random_split
@@ -35,6 +36,23 @@ def parse_args():
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
 
     return parser.parse_args()
+
+
+def generate_metrics_plot(train_losses, val_losses, accuracies, target_directory):
+    epochs_range = range(1, len(train_losses) + 1)
+    plt.figure(figsize=(10, 5))
+
+    plt.plot(epochs_range, train_losses, 'r', label='Training Loss')
+    plt.plot(epochs_range, val_losses, 'b', label='Validation Loss')
+    plt.plot(epochs_range, accuracies, 'g', label='Accuracy')
+    plt.xlabel('Epochs')
+    plt.ylabel('Value')
+    plt.legend()
+    plt.title('Training Loss, Validation Loss, and Accuracy')
+
+    plt.tight_layout()
+    plt.savefig(os.path.join(target_directory, 'training_plot.png'))
+    plt.show()
 
 
 def main(args):
@@ -79,6 +97,10 @@ def main(args):
     if not os.path.exists(target_directory):
         os.makedirs(target_directory)
 
+    train_losses = []
+    val_losses = []
+    accuracies = []
+
     # Training loop
     for epoch in range(args.epochs):
         model.train()
@@ -94,9 +116,13 @@ def main(args):
             total_loss += loss.item()
 
         avg_train_loss = total_loss / len(train_loader)
+        train_losses.append(avg_train_loss)
+
         # Validation loop
         model.eval()
         val_loss = 0
+        correct = 0
+        total = 0
         with torch.no_grad():
             for inputs, labels in val_loader:
                 inputs, labels = inputs.to(device), labels.to(device)
@@ -105,22 +131,37 @@ def main(args):
                 loss = criterion(outputs, labels)
                 val_loss += loss.item()
 
-        avg_val_loss = val_loss / len(val_loader)
+                _, predicted = torch.max(outputs.data, 1)
+                total += labels.size(0)
+                correct += (predicted == labels).sum().item()
 
-        print(f'Epoch {epoch + 1}/{args.epochs}, Loss: {total_loss / len(train_loader)}')
+        avg_val_loss = val_loss / len(val_loader)
+        val_losses.append(avg_val_loss)
+
+        accuracy = 100 * correct / total
+        accuracies.append(accuracy)
+
+        print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, Val Loss: {avg_val_loss:.4f}, Accuracy: {accuracy:.2f}%')
 
         # Save the model checkpoint
         checkpoint_path = os.path.join(target_directory, f'model_epoch_{epoch + 1}.pth')
         torch.save(model.state_dict(), checkpoint_path)
 
         # Store the training information
-        training_info['epochs'][epoch] = total_loss / len(train_loader)
+        training_info['epochs'][epoch] = {
+            'train_loss': avg_train_loss,
+            'val_loss': avg_val_loss,
+            'accuracy': accuracy
+        }
 
         # Early stopping
         early_stopping(avg_val_loss)
         if early_stopping.early_stop:
             print("Early stopping in epoch: ", epoch)
             # break
+
+    # Save the training plot metrics
+    generate_metrics_plot(train_losses, val_losses, accuracies, target_directory)
 
     with open(os.path.join(target_directory, 'model.json'), 'w') as file:
         json.dump(training_info, file)
