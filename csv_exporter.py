@@ -7,6 +7,7 @@ from pathlib import Path
 from mnist.model import MLP
 from dog_vs_cat.model import DogVsCats
 from mnist_sparse.model import SparseMLP
+from fmnist.model import MLP as FMNIST_Model
 import matrix as mx
 import scripts as sc
 
@@ -17,7 +18,7 @@ def parse_args():
     parser.add_argument('-B', '--pth_base', type=str, default='./mnist/model_checkpoints', help='What is The Root Path?')
     parser.add_argument('-F', '--pth_start', type=int, default=1, help='What is The First Pth File?')
     parser.add_argument('-E', '--pth_end', type=int, default=30, help='What is The Last Pth File?')
-    parser.add_argument('-M', '--model', type=str, default='MNIST', help='MNIST or DogVsCat?', choices=['MNIST', 'DogVsCat', 'SMNIST'])
+    parser.add_argument('-M', '--model', type=str, default='MNIST', help='MNIST or DogVsCat?', choices=['MNIST', 'DogVsCat', 'SMNIST', 'FMNIST'])
 
     return parser.parse_args()
 
@@ -25,7 +26,7 @@ def parse_args():
 def main(args):
     if args.model == 'MNIST':
         input_size = 28 * 28
-        hidden_size = 3
+        hidden_size = 16
         output_size = 10
         model = MLP(input_size, hidden_size, output_size)
     elif args.model == 'DogVsCat':
@@ -35,6 +36,11 @@ def main(args):
         hidden_size = 3
         output_size = 10
         model = SparseMLP(input_size, hidden_size, output_size)
+    elif args.model == 'FMNIST':
+        input_size = 28 * 28
+        hidden_size = 3
+        output_size = 10
+        model = FMNIST_Model(input_size, hidden_size, output_size)
     else:
         print('Model not found!')
         return
