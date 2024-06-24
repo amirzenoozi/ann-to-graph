@@ -18,6 +18,7 @@ def parse_args():
     parser.add_argument('-B', '--pth_base', type=str, default='./mnist/model_checkpoints', help='What is The Root Path?')
     parser.add_argument('-F', '--pth_start', type=int, default=1, help='What is The First Pth File?')
     parser.add_argument('-E', '--pth_end', type=int, default=30, help='What is The Last Pth File?')
+    parser.add_argument('-W', '--weighted', type=int, default=1, help='Does it a Weighted Graph? (1/0)', choices=[0, 1])
     parser.add_argument('-M', '--model', type=str, default='MNIST', help='MNIST or DogVsCat?', choices=['MNIST', 'DogVsCat', 'SMNIST', 'FMNIST'])
 
     return parser.parse_args()
@@ -70,8 +71,8 @@ def main(args):
 
         # Extract the adjacency matrix from the model
         feature_layers, classification_layers = mx.split_layers(model)
-        matrix, nodes, edges, layers = mx.extract_adjacency_matrix(classification_layers)
-        in_degree_centrality, out_degree_centrality, betweenness_centrality, eigenvector_centrality = mx.calculate_centrality_metrics(matrix)
+        matrix, nodes, edges, layers = mx.extract_adjacency_matrix(classification_layers, bool(args.weighted))
+        in_degree_centrality, out_degree_centrality, betweenness_centrality, eigenvector_centrality = mx.calculate_centrality_metrics(matrix, bool(args.weighted))
 
         # Sorted Degree Centrality Metrics
         sorted_in_degree_centrality = sorted(in_degree_centrality.items())

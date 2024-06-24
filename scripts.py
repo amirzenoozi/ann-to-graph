@@ -4,7 +4,7 @@ import numpy as np
 
 
 def store_adjacency_matrix(matrix, filename):
-    np.savetxt(filename, matrix)
+    np.savetxt(filename, matrix, delimiter=",")
 
 
 def store_matrix_parameters(data, filename):

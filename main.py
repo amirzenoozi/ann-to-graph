@@ -18,6 +18,7 @@ def parse_args():
     parser.add_argument('-J', '--json', type=int, default=0, help='Save the Json Parameters? (1/0)', choices=[0, 1])
     parser.add_argument('-C', '--csv', type=int, default=0, help='Save the Matrix as a CSV File? (1/0)', choices=[0, 1])
     parser.add_argument('-V', '--visualize', type=int, default=0, help='Visualize the Network? (1/0)', choices=[0, 1])
+    parser.add_argument('-W', '--weighted', type=int, default=1, help='Does it a Weighted Graph? (1/0)', choices=[0, 1])
 
     return parser.parse_args()
 
@@ -25,7 +26,7 @@ def parse_args():
 def main(args):
     if args.model == 'MNIST':
         input_size = 28 * 28
-        hidden_size = 3
+        hidden_size = 16
         output_size = 10
         model = MLP(input_size, hidden_size, output_size)
     elif args.model == 'DogVsCat':
@@ -66,7 +67,7 @@ def main(args):
     # Extract the adjacency matrix from the model
     start_time = timer()
     feature_layers, classification_layers = mx.split_layers(model)
-    matrix, nodes, edges, layers = mx.extract_adjacency_matrix(classification_layers)
+    matrix, nodes, edges, layers = mx.extract_adjacency_matrix(classification_layers, bool(args.weighted))
 
     if args.visualize == 1:
         print(f"Number of Nodes: {nodes}")
@@ -77,9 +78,9 @@ def main(args):
     # Model Parameters to be stored in JSON
     if args.json == 1:
         print('Storing the Model Parameters in a JSON File...')
-        degrees, probabilities = mx.calculate_degree_distribution(matrix, True)
-        in_degree_centrality, out_degree_centrality, betweenness_centrality, eigenvector_centrality = mx.calculate_centrality_metrics(matrix)
-        largest_cc_size = mx.calculate_largest_connected_component_size(matrix)
+        degrees, probabilities = mx.calculate_degree_distribution(matrix, bool(args.weighted))
+        in_degree_centrality, out_degree_centrality, betweenness_centrality, eigenvector_centrality = mx.calculate_centrality_metrics(matrix, bool(args.weighted))
+        largest_cc_size = mx.calculate_largest_connected_component_size(matrix, True)
         model_parameters = {
             'nodes': nodes,
             'edges': edges,

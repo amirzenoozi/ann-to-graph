@@ -21,7 +21,7 @@ def split_layers(model):
     return feature_layers, classification_layers
 
 
-def extract_adjacency_matrix(model):
+def extract_adjacency_matrix(model, isWeightedGraph=True):
     # Map neuron indices to unique integers
     neuron_indices = {}
     current_index = 0
@@ -54,7 +54,11 @@ def extract_adjacency_matrix(model):
                     else:
                         weight = layer.weight[j, i].item()
 
-                    adjacency_matrix[i_index, j_index] = weight
+                    if isWeightedGraph:
+                        adjacency_matrix[i_index, j_index] = weight
+                    else:
+                        adjacency_matrix[i_index, j_index] = 1 if weight != 0 else 0
+
             layer_number += 1
         except AttributeError:
             pass
@@ -167,7 +171,7 @@ def rank_nodes(centrality_metric):
     return sorted(centrality_metric.items(), key=lambda item: item[1], reverse=True)
 
 
-def calculate_centrality_metrics(adjacency_matrix):
+def calculate_centrality_metrics(adjacency_matrix, isWeightedGraph=True):
     # Create the graph from the adjacency matrix
     G = create_graph_from_adjacency_matrix(adjacency_matrix)
 
@@ -175,20 +179,29 @@ def calculate_centrality_metrics(adjacency_matrix):
     in_degree_centrality = nx.in_degree_centrality(G)
     out_degree_centrality = nx.out_degree_centrality(G)
 
-    # Betweenness centrality
-    betweenness_centrality = nx.betweenness_centrality(G, weight='weight', normalized=True)
-    # Eigenvector centrality
-    eigenvector_centrality = nx.eigenvector_centrality(G, weight='weight', max_iter=1000, tol=1e-06)
+    if isWeightedGraph:
+        # Betweenness centrality
+        betweenness_centrality = nx.betweenness_centrality(G, weight='weight', normalized=True)
+        # Eigenvector centrality
+        eigenvector_centrality = nx.eigenvector_centrality(G, weight='weight', max_iter=1000, tol=1e-06)
+    else:
+        # Betweenness centrality
+        betweenness_centrality = nx.betweenness_centrality(G, normalized=True)
+        # Eigenvector centrality
+        eigenvector_centrality = nx.eigenvector_centrality(G, max_iter=1000, tol=1e-06)
 
     return in_degree_centrality, out_degree_centrality, betweenness_centrality, eigenvector_centrality
 
 
-def calculate_largest_connected_component_size(adjacency_matrix):
+def calculate_largest_connected_component_size(adjacency_matrix, is_DiGraph=True):
     # Create the graph from the adjacency matrix
     G = create_graph_from_adjacency_matrix(adjacency_matrix)
 
     # Find the largest connected component
-    largest_cc = max(nx.connected_components(G), key=len)
+    if is_DiGraph:
+        largest_cc = max(nx.strongly_connected_components(G), key=len)
+    else:
+        largest_cc = max(nx.connected_components(G), key=len)
 
     # Return the size of the largest connected component
     return len(largest_cc)
