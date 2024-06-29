@@ -34,12 +34,12 @@ def main(args):
         model = DogVsCats()
     elif args.model == 'SMNIST':
         input_size = 28 * 28
-        hidden_size = 3
+        hidden_size = 16
         output_size = 10
         model = SparseMLP(input_size, hidden_size, output_size)
     elif args.model == 'FMNIST':
         input_size = 28 * 28
-        hidden_size = 3
+        hidden_size = 64
         output_size = 10
         model = FMNIST_Model(input_size, hidden_size, output_size)
     else:
