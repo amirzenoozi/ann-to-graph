@@ -20,11 +20,11 @@ torch.manual_seed(42)
 # Hyperparameters
 input_size = 28 * 28
 hidden_size = 16
-output_size = 10 # Ther Number of MNIST Dataset Classes
+output_size = 10 # The Number of MNIST Dataset Classes
 learning_rate = 0.001
 batch_size = 4
 epochs = 5
-sparsity_amount = 0.5
+sparsity_amount = 0.75
 
 
 def parse_args():
@@ -36,6 +36,18 @@ def parse_args():
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
 
     return parser.parse_args()
+
+
+def apply_pruning(model, amount):
+    for name, module in model.named_modules():
+        if isinstance(module, nn.Linear):
+            tprune.l1_unstructured(module, name='weight', amount=amount)
+
+
+def remove_pruning(model):
+    for name, module in model.named_modules():
+        if isinstance(module, nn.Linear):
+            tprune.remove(module, 'weight')
 
 
 def generate_metrics_plot(train, val, target_directory, filename):
@@ -74,7 +86,7 @@ def main(args):
     # Initialize the model, loss function, and optimizer
     model = SparseMLP(input_size, hidden_size, output_size).to(device)
     # Apply pruning to the first layer of the model
-    tprune.l1_unstructured(model.fc1, name='weight', amount=sparsity_amount)
+    apply_pruning(model, sparsity_amount)
 
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.SGD(model.parameters(), lr=args.learning_rate)
@@ -169,6 +181,9 @@ def main(args):
         if early_stopping.early_stop:
             print("Early stopping in epoch: ", epoch)
             # break
+
+    # Remove the pruning reparametrizations to make the model explicitly sparse
+    remove_pruning(model)
 
     # Save the training plot metrics
     generate_metrics_plot(train_losses, val_losses, target_directory, 'training_loss_plot.png')
