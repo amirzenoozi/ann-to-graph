@@ -81,6 +81,11 @@ def main(args):
     # Training information
     training_info = {
         'total_epochs': args.epochs,
+        'batch_size': args.batch_size,
+        'learning_rate': args.learning_rate,
+        'input_size': input_size,
+        'hidden_size': hidden_size,
+        'output_size': output_size,
         'epochs': {},
     }
 
@@ -162,7 +167,9 @@ def main(args):
         # Early stopping
         early_stopping(avg_val_loss)
         if early_stopping.early_stop:
-            print("Early stopping in epoch: ", epoch)
+            if 'stopped_at' not in training_info:
+                training_info['stopped_at'] = epoch
+                print("Early stopping in epoch: ", epoch)
             # break
 
     with open(os.path.join(target_directory, 'model.json'), 'w') as file:
