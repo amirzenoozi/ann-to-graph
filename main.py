@@ -5,7 +5,7 @@ from pathlib import Path
 from mnist.model import MLP
 from dog_vs_cat.model import DogVsCats
 from mnist_sparse.model import SparseMLP
-from mnist_spars_dynamic.model import SparseMLP as DynamicSparseMLP
+from mnist_spars_dynamic.model import DynamicSparseMLP
 from fmnist.model import MLP as FMNIST_Model
 import matrix as mx
 import scripts as sc
@@ -62,7 +62,7 @@ def main(args):
     checkpoint = torch.load(checkpoint_path)
 
     # Apply the masks to the original weights
-    if args.model == 'SMNIST':
+    if args.model in ['SMNIST', 'SMNISTD']:
         for key in list(checkpoint.keys()):
             if 'weight_orig' in key:
                 # Compute the sparse weights
