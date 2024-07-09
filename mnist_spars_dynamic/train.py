@@ -11,7 +11,7 @@ from datetime import datetime
 from torch.utils.data import DataLoader, random_split
 from torchvision import datasets, transforms
 from torch.multiprocessing import freeze_support
-from model import SparseMLP
+from model import DynamicSparseMLP
 from early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
@@ -24,8 +24,9 @@ output_size = 10 # The Number of MNIST Dataset Classes
 learning_rate = 0.001
 batch_size = 4
 epochs = 5
-initial_sparsity = 0.2
+initial_sparsity = 0.0
 final_sparsity = 0.75
+pruning_epochs = 10
 
 
 def parse_args():
@@ -35,6 +36,7 @@ def parse_args():
     parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 64')
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
+    parser.add_argument('-P', '--pruning_type', type=str, default='during', help='Type of pruning?', choices=['before', 'during', 'after'])
 
     return parser.parse_args()
 
@@ -51,9 +53,12 @@ def remove_pruning(model):
             tprune.remove(module, 'weight')
 
 
-def calculate_sparsity(epoch, total_epochs, initial_sparsity, final_sparsity):
-    # Linear sparsity schedule
-    return initial_sparsity + (final_sparsity - initial_sparsity) * (epoch / total_epochs)
+def calculate_sparsity(epoch, total_epochs, initial_sparsity, final_sparsity, pruning_epochs):
+    # Linear sparsity schedule starting after `pruning_epochs` epochs
+    if epoch >= pruning_epochs:
+        return initial_sparsity + (final_sparsity - initial_sparsity) * ((epoch - pruning_epochs) / (total_epochs - pruning_epochs))
+    else:
+        return initial_sparsity
 
 
 def generate_metrics_plot(train, val, target_directory, filename):
@@ -90,7 +95,10 @@ def main(args):
     val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
 
     # Initialize the model, loss function, and optimizer
-    model = SparseMLP(input_size, hidden_size, output_size).to(device)
+    model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
+
+    if args.pruning_type == 'before':
+        apply_pruning(model, final_sparsity)
 
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.SGD(model.parameters(), lr=args.learning_rate)
@@ -104,6 +112,7 @@ def main(args):
         'total_epochs': args.epochs,
         'batch_size': args.batch_size,
         'learning_rate': args.learning_rate,
+        'pruning_type': args.pruning_type,
         'initial_sparsity': initial_sparsity,
         'final_sparsity': final_sparsity,
         'input_size': input_size,
@@ -151,8 +160,9 @@ def main(args):
         train_accuracies.append(train_accuracy)
 
         # Calculate current sparsity level based on schedule
-        current_sparsity = calculate_sparsity(epoch, args.epochs, initial_sparsity, final_sparsity)
-        apply_pruning(model, current_sparsity)
+        if args.pruning_type == 'during':
+            current_sparsity = calculate_sparsity(epoch, args.epochs, initial_sparsity, final_sparsity, pruning_epochs)
+            apply_pruning(model, current_sparsity)
 
         # Validation loop
         model.eval()
@@ -188,7 +198,8 @@ def main(args):
             'train_loss': avg_train_loss,
             'val_loss': avg_val_loss,
             'train_accuracy': train_accuracy,
-            'val_accuracy': val_accuracy
+            'val_accuracy': val_accuracy,
+            'sparsity': calculate_sparsity(epoch, args.epochs, initial_sparsity, final_sparsity, pruning_epochs)
         }
 
         # Early stopping
@@ -198,6 +209,9 @@ def main(args):
                 training_info['stopped_at'] = epoch
                 print("Early stopping in epoch: ", epoch)
             # break
+
+    if args.pruning_type == 'after':
+        apply_pruning(model, final_sparsity)
 
     # Remove the pruning reparametrizations to make the model explicitly sparse
     remove_pruning(model)
