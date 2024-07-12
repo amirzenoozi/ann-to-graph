@@ -143,6 +143,48 @@ def modify_retained_weights(model, percentage=0.2):
                         weights.index_put_((not_pruned_indices[0][top_negative_indices], not_pruned_indices[1][top_negative_indices]),random_negative_weights)
 
 
+def modify_pruned_weights(model, sparsity_amount):
+    with torch.no_grad():
+        for name, module in model.named_modules():
+            if isinstance(module, nn.Linear):
+                if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
+                    # Access weight_mask and weight_orig
+                    weight_mask = module.weight_mask
+                    weight_orig = module.weight_orig
+                    weights = module.weight
+
+                    # Step 1: Set random weights for the pruned weights and update the weight_mask
+                    pruned_indices = (weight_mask == 0).nonzero(as_tuple=True)
+                    if len(pruned_indices[0]) > 0:
+                        random_weights = torch.randn(len(pruned_indices[0]), device=weights.device)
+                        weight_orig.index_put_(pruned_indices, random_weights)
+                        weights.index_put_(pruned_indices, random_weights)
+                        weight_mask.index_put_(pruned_indices, torch.ones(len(pruned_indices[0]), device=weights.device))
+
+                    # Step 2: Prune the smallest positive and largest negative weights
+                    not_pruned_indices = (weight_mask == 1).nonzero(as_tuple=True)
+                    not_pruned_weights = weight_orig[not_pruned_indices]
+
+                    num_weights_to_prune = int(len(not_pruned_weights) * sparsity_amount)
+
+                    if num_weights_to_prune > 0:
+                        # Get indices of the smallest positive weights
+                        positive_weights = not_pruned_weights[not_pruned_weights > 0]
+                        if len(positive_weights) > 0:
+                            num_positive_to_prune = min(num_weights_to_prune, len(positive_weights))
+                            smallest_positive_indices = torch.topk(positive_weights, num_positive_to_prune, largest=False).indices
+                            smallest_positive_original_indices = tuple(index[smallest_positive_indices] for index in not_pruned_indices)
+                            weight_mask.index_put_(smallest_positive_original_indices, torch.zeros(len(smallest_positive_indices), device=weights.device))
+
+                        # Get indices of the largest negative weights
+                        negative_weights = not_pruned_weights[not_pruned_weights < 0]
+                        if len(negative_weights) > 0:
+                            num_negative_to_prune = min(num_weights_to_prune, len(negative_weights))
+                            largest_negative_indices = torch.topk(negative_weights, num_negative_to_prune, largest=True).indices
+                            largest_negative_original_indices = tuple(index[largest_negative_indices] for index in not_pruned_indices)
+                            weight_mask.index_put_(largest_negative_original_indices, torch.zeros(len(largest_negative_indices), device=weights.device))
+
+
 def apply_pruning(model, amount):
     for name, module in model.named_modules():
         if isinstance(module, nn.Linear):
@@ -175,6 +217,7 @@ def generate_metrics_plot(train, val, target_directory, filename):
     plt.title('Training, Validation Plot')
 
     plt.xticks(epochs_range)
+    plt.grid(True)
     plt.tight_layout()
     plt.savefig(os.path.join(target_directory, filename))
     plt.show()
@@ -241,7 +284,7 @@ def main(args):
 
         # Calculate current sparsity level based on schedule
         if args.pruning_type == 'manual':
-            modify_retained_weights(model)
+            modify_pruned_weights(model, final_sparsity)
 
         total_loss = 0
         correct_train = 0
