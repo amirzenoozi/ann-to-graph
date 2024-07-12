@@ -87,7 +87,7 @@ def modify_weights_zero(model):
                         weights.index_put_(pruned_indices, random_weight)
 
 
-def modify_pruned_weights(model, percentage=0.2):
+def modify_retained_weights(model, percentage=0.2):
     with torch.no_grad():
         for name, module in model.named_modules():
             if isinstance(module, nn.Linear):
@@ -241,7 +241,7 @@ def main(args):
 
         # Calculate current sparsity level based on schedule
         if args.pruning_type == 'manual':
-            modify_pruned_weights(model)
+            modify_retained_weights(model)
 
         total_loss = 0
         correct_train = 0
