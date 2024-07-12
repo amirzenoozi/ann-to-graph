@@ -211,6 +211,8 @@ def main(args):
     # Directory to save model checkpoints
     checkpoint_dir = 'model_checkpoints'
     os.makedirs(checkpoint_dir, exist_ok=True)
+    current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+    target_directory = os.path.join(checkpoint_dir, current_date)
 
     # Training information
     training_info = {
@@ -236,6 +238,11 @@ def main(args):
     # Training loop
     for epoch in range(args.epochs):
         model.train()
+
+        # Calculate current sparsity level based on schedule
+        if args.pruning_type == 'manual':
+            modify_top_weights(model)
+
         total_loss = 0
         correct_train = 0
         total_train = 0
@@ -282,14 +289,8 @@ def main(args):
         val_accuracy = 100 * correct_val / total_val
         val_accuracies.append(val_accuracy)
 
-        # Calculate current sparsity level based on schedule
-        if args.pruning_type == 'manual':
-            modify_top_weights(model)
-
         print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, Val Loss: {avg_val_loss:.4f}, Train Accuracy: {train_accuracy:.2f}%, Val Accuracy: {val_accuracy:.2f}%')
 
-        current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-        target_directory = os.path.join(checkpoint_dir, current_date)
         if not os.path.exists(target_directory):
             os.makedirs(target_directory)
 
