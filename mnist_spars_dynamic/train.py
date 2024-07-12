@@ -304,7 +304,6 @@ def main(args):
             'val_loss': avg_val_loss,
             'train_accuracy': train_accuracy,
             'val_accuracy': val_accuracy,
-            'sparsity': calculate_sparsity(epoch, args.epochs, initial_sparsity, final_sparsity, pruning_epochs)
         }
 
         # Early stopping
