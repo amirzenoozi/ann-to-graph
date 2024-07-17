@@ -185,10 +185,77 @@ def modify_pruned_weights(model, sparsity_amount):
                             weight_mask.index_put_(largest_negative_original_indices, torch.zeros(len(largest_negative_indices), device=weights.device))
 
 
+def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
+    with torch.no_grad():
+        for name, module in model.named_modules():
+            if isinstance(module, nn.Linear):
+                if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
+                    # Access weight_mask and weight_orig
+                    weight_mask = module.weight_mask
+                    weight_orig = module.weight_orig
+                    weights = module.weight
+
+                    not_pruned_indices = (weight_mask == 1).nonzero(as_tuple=True)
+                    not_pruned_weights = weight_orig[not_pruned_indices]
+
+                    num_to_prune = int(not_pruned_weights.numel() * prune_percentage)
+                    positive_num = num_to_prune // 2
+                    negative_num = num_to_prune - positive_num
+
+                    if num_to_prune > 0:
+                        positive_weights = not_pruned_weights[not_pruned_weights > 0]
+                        if positive_weights.numel() > 0:
+                            pos_indices = (not_pruned_weights > 0).nonzero(as_tuple=True)[0]
+                            smallest_pos_indices = pos_indices[torch.topk(positive_weights, positive_num, largest=False).indices]
+                        else:
+                            smallest_pos_indices = torch.tensor([], dtype=torch.long)
+
+                        negative_weights = not_pruned_weights[not_pruned_weights < 0]
+                        if negative_weights.numel() > 0:
+                            neg_indices = (not_pruned_weights < 0).nonzero(as_tuple=True)[0]
+                            largest_neg_indices = neg_indices[torch.topk(negative_weights, negative_num, largest=True).indices]
+                        else:
+                            largest_neg_indices = torch.tensor([], dtype=torch.long)
+
+                    random_positive_weights = torch.randn(positive_num, device=weights.device)
+                    random_negative_weights = -torch.randn(negative_num, device=weights.device)
+
+                    prune_indices = torch.cat((smallest_pos_indices, largest_neg_indices))
+                    random_weights = torch.cat((random_positive_weights, random_negative_weights))
+
+                    row_indices = not_pruned_indices[0][prune_indices]
+                    col_indices = not_pruned_indices[1][prune_indices]
+
+                    # Remove the smallest weights that we found
+                    weight_mask.index_put_((row_indices, col_indices), torch.zeros(num_to_prune, device=weights.device))
+
+                    # Generate new connections
+                    zero_mask_indices = (weight_mask == 0).nonzero(as_tuple=True)
+                    if len(zero_mask_indices[0]) >= num_to_prune:
+                        random_zero_indices = torch.randperm(len(zero_mask_indices[0]))[:num_to_prune]
+                        selected_zero_mask_indices = (zero_mask_indices[0][random_zero_indices], zero_mask_indices[1][random_zero_indices])
+                        weight_mask.index_put_(selected_zero_mask_indices, torch.ones(num_to_prune, device=weights.device))
+
+
+                    # if name == 'fc3':
+                    #     print(positive_num, negative_num)
+                    #     print(positive_weights)
+                    #     print(negative_weights)
+                    #     print(weight_orig)
+                    #     print(row_indices, col_indices)
+
+
 def apply_pruning(model, amount):
     for name, module in model.named_modules():
         if isinstance(module, nn.Linear):
             tprune.l1_unstructured(module, name='weight', amount=amount)
+
+
+def apply_random_pruning(model, amount):
+    # Apply Erdős–Rényi random graph initialization
+    for name, module in model.named_modules():
+        if isinstance(module, nn.Linear):
+            tprune.random_unstructured(module, name='weight', amount=amount)
 
 
 def remove_pruning(model):
@@ -246,7 +313,7 @@ def main(args):
     if args.pruning_type == 'before':
         apply_pruning(model, final_sparsity)
     elif args.pruning_type == 'manual':
-        apply_pruning(model, final_sparsity)
+        apply_random_pruning(model, final_sparsity)
 
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.SGD(model.parameters(), lr=args.learning_rate)
@@ -284,7 +351,8 @@ def main(args):
 
         # Calculate current sparsity level based on schedule
         if args.pruning_type == 'manual':
-            modify_pruned_weights(model, final_sparsity)
+            # modify_pruned_weights(model, final_sparsity)
+            modify_weights_mocanu(model, final_sparsity, 0.2)
 
         total_loss = 0
         correct_train = 0
