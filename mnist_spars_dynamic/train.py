@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
 
 from datetime import datetime
+from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
 from torch.utils.data import DataLoader, random_split
 from torchvision import datasets, transforms
 from torch.multiprocessing import freeze_support
@@ -348,6 +349,12 @@ def main(args):
     val_losses = []
     train_accuracies = []
     val_accuracies = []
+    train_precisions = []
+    val_precisions = []
+    train_recalls = []
+    val_recalls = []
+    train_f1s = []
+    val_f1s = []
     epoch_memory_allocated = []
 
     # Training loop
@@ -366,6 +373,9 @@ def main(args):
         total_loss = 0
         correct_train = 0
         total_train = 0
+        all_labels_train = []
+        all_predictions_train = []
+
         for inputs, labels in train_loader:
             inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(-1, input_size)
@@ -380,18 +390,32 @@ def main(args):
             total_train += labels.size(0)
             correct_train += (predicted == labels).sum().item()
 
+            # Store labels and predictions for metrics calculation
+            all_labels_train.extend(labels.cpu().numpy())
+            all_predictions_train.extend(predicted.cpu().numpy())
+
         avg_train_loss = total_loss / len(train_loader)
         train_losses.append(avg_train_loss)
 
         train_accuracy = 100 * correct_train / total_train
         train_accuracies.append(train_accuracy)
 
+        # Calculate additional metrics for training data
+        train_precision = precision_score(all_labels_train, all_predictions_train, average='macro')
+        train_precisions.append(train_precision)
+        train_recall = recall_score(all_labels_train, all_predictions_train, average='macro')
+        train_recalls.append(train_recall)
+        train_f1 = f1_score(all_labels_train, all_predictions_train, average='macro')
+        train_f1s.append(train_f1)
 
         # Validation loop
         model.eval()
         val_loss = 0
         correct_val = 0
         total_val = 0
+        all_labels_val = []
+        all_predictions_val = []
+
         for inputs, labels in val_loader:
             inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(-1, input_size)
@@ -403,12 +427,23 @@ def main(args):
             total_val += labels.size(0)
             correct_val += (predicted == labels).sum().item()
 
+            # Store labels and predictions for metrics calculation
+            all_labels_val.extend(labels.cpu().numpy())
+            all_predictions_val.extend(predicted.cpu().numpy())
+
         avg_val_loss = val_loss / len(val_loader)
         val_losses.append(avg_val_loss)
 
         val_accuracy = 100 * correct_val / total_val
         val_accuracies.append(val_accuracy)
 
+        # Calculate additional metrics for validation data
+        val_precision = precision_score(all_labels_val, all_predictions_val, average='macro')
+        val_precisions.append(val_precision)
+        val_recall = recall_score(all_labels_val, all_predictions_val, average='macro')
+        val_recalls.append(val_recall)
+        val_f1 = f1_score(all_labels_val, all_predictions_val, average='macro')
+        val_f1s.append(val_f1)
 
         # Calculate the epoch training duration
         epoch_end_time = time.time()
@@ -433,6 +468,12 @@ def main(args):
             'val_loss': avg_val_loss,
             'train_accuracy': train_accuracy,
             'val_accuracy': val_accuracy,
+            'train_precision': train_precision,
+            'val_precision': val_precision,
+            'train_recall': train_recall,
+            'val_recall': val_recall,
+            'train_f1': train_f1,
+            'val_f1': val_f1,
             'train_duration': f'{epoch_end_time - epoch_start_time} seconds',
             'max_memory_allocated': f'{memory_allocated / (1024 ** 2):.2f} MB'
         }
@@ -460,6 +501,9 @@ def main(args):
     # Save the training plot metrics
     generate_metrics_plot(train_losses, val_losses, target_directory, 'training_loss_plot.png')
     generate_metrics_plot(train_accuracies, val_accuracies, target_directory, 'training_accuracy_plot.png')
+    generate_metrics_plot(train_precisions, val_precisions, target_directory, 'training_precision_plot.png')
+    generate_metrics_plot(train_recalls, val_recalls, target_directory, 'training_recall_plot.png')
+    generate_metrics_plot(train_f1s, val_f1s, target_directory, 'training_f1_plot.png')
 
     with open(os.path.join(target_directory, 'model.json'), 'w') as file:
         json.dump(training_info, file)
