@@ -274,19 +274,34 @@ def calculate_sparsity(epoch, total_epochs, initial_sparsity, final_sparsity, pr
         return initial_sparsity
 
 
-def generate_metrics_plot(train, val, target_directory, filename):
+def generate_metrics_plot(train, val, target_directory, filename, early_stopping_epoch=None):
     epochs_range = range(1, len(train) + 1)
     plt.figure(figsize=(10, 5))
 
     plt.plot(epochs_range, train, 'r', label='Training')
     plt.plot(epochs_range, val, 'b', label='Validation')
+
     plt.xlabel('Epochs')
     plt.ylabel('Value')
+
     plt.legend()
     plt.title('Training, Validation Plot')
-
     plt.xticks(epochs_range)
     plt.grid(True)
+
+    # Highlight the early stopping epoch if provided
+    if early_stopping_epoch is not None:
+        # Add a vertical line at the early stopping epoch
+        plt.axvline(x=early_stopping_epoch, color='g', linestyle='--', label='Early Stopping')
+
+        # Annotate the early stopping epoch with an arrow and text
+        plt.annotate('Early Stopping\nEpoch: {}'.format(early_stopping_epoch),
+                     xy=(early_stopping_epoch, val[early_stopping_epoch - 1]),
+                     xytext=(early_stopping_epoch + 1, max(train + val) * 0.9),
+                     arrowprops=dict(facecolor='green', shrink=0.05),
+                     horizontalalignment='left',
+                     verticalalignment='top')
+
     plt.tight_layout()
     plt.savefig(os.path.join(target_directory, filename))
     plt.show()
@@ -499,14 +514,14 @@ def main(args):
         remove_pruning(model)
 
     # Save the training plot metrics
-    generate_metrics_plot(train_losses, val_losses, target_directory, 'training_loss_plot.png')
-    generate_metrics_plot(train_accuracies, val_accuracies, target_directory, 'training_accuracy_plot.png')
-    generate_metrics_plot(train_precisions, val_precisions, target_directory, 'training_precision_plot.png')
-    generate_metrics_plot(train_recalls, val_recalls, target_directory, 'training_recall_plot.png')
-    generate_metrics_plot(train_f1s, val_f1s, target_directory, 'training_f1_plot.png')
+    generate_metrics_plot(train_losses, val_losses, target_directory, 'training_loss_plot.png', training_info['stopped_at'])
+    generate_metrics_plot(train_accuracies, val_accuracies, target_directory, 'training_accuracy_plot.png', training_info['stopped_at'])
+    generate_metrics_plot(train_precisions, val_precisions, target_directory, 'training_precision_plot.png', training_info['stopped_at'])
+    generate_metrics_plot(train_recalls, val_recalls, target_directory, 'training_recall_plot.png', training_info['stopped_at'])
+    generate_metrics_plot(train_f1s, val_f1s, target_directory, 'training_f1_plot.png', training_info['stopped_at'])
 
     with open(os.path.join(target_directory, 'model.json'), 'w') as file:
-        json.dump(training_info, file)
+        json.dump(training_info, file, indent=4)
 
 
 if __name__ == '__main__':
