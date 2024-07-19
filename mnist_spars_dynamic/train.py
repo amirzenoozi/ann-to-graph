@@ -3,13 +3,14 @@ import os
 import pathlib
 import torch
 import json
+import time
+
 import torch.nn as nn
 import torch.optim as optim
 import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
 
 from datetime import datetime
-from torch.onnx.symbolic_opset9 import as_tensor
 from torch.utils.data import DataLoader, random_split
 from torchvision import datasets, transforms
 from torch.multiprocessing import freeze_support
@@ -334,6 +335,9 @@ def main(args):
         'input_size': input_size,
         'hidden_size': hidden_size,
         'output_size': output_size,
+        'stopped_at': None,
+        'training_duration': None,
+        'max_memory_allocated': 0,
         'epochs': {},
     }
 
@@ -344,15 +348,20 @@ def main(args):
     val_losses = []
     train_accuracies = []
     val_accuracies = []
+    epoch_memory_allocated = []
 
     # Training loop
+    start_time = time.time()
     for epoch in range(args.epochs):
+        epoch_start_time = time.time()
         model.train()
 
         # Calculate current sparsity level based on schedule
         if args.pruning_type == 'manual':
             # modify_pruned_weights(model, final_sparsity)
             modify_weights_mocanu(model, final_sparsity, 0.2)
+
+        torch.cuda.reset_peak_memory_stats()
 
         total_loss = 0
         correct_train = 0
@@ -400,6 +409,14 @@ def main(args):
         val_accuracy = 100 * correct_val / total_val
         val_accuracies.append(val_accuracy)
 
+
+        # Calculate the epoch training duration
+        epoch_end_time = time.time()
+
+        # Calculate the peak memory allocated in the current epoch
+        memory_allocated = torch.cuda.max_memory_allocated()
+        epoch_memory_allocated.append(memory_allocated)
+
         print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, Val Loss: {avg_val_loss:.4f}, Train Accuracy: {train_accuracy:.2f}%, Val Accuracy: {val_accuracy:.2f}%')
 
         if not os.path.exists(target_directory):
@@ -416,15 +433,22 @@ def main(args):
             'val_loss': avg_val_loss,
             'train_accuracy': train_accuracy,
             'val_accuracy': val_accuracy,
+            'train_duration': f'{epoch_end_time - epoch_start_time} seconds',
+            'max_memory_allocated': f'{memory_allocated / (1024 ** 2):.2f} MB'
         }
 
         # Early stopping
         early_stopping(avg_val_loss)
         if early_stopping.early_stop:
-            if 'stopped_at' not in training_info:
+            if training_info['stopped_at'] is not None:
                 training_info['stopped_at'] = epoch
                 print("Early stopping in epoch: ", epoch)
             # break
+
+    # Calculate the total training duration
+    training_info['training_duration'] = f'{time.time() - start_time} seconds'
+    # Calculate the maximum memory allocated during training
+    training_info['max_memory_allocated'] = f'{max(epoch_memory_allocated) / (1024 ** 2):.2f} MB'
 
     if args.pruning_type == 'after':
         apply_pruning(model, final_sparsity)
@@ -447,6 +471,6 @@ if __name__ == '__main__':
 
     # Add the freeze_support() call for Windows
     freeze_support()
-    
+
     # Call the main function
     main(args)
