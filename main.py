@@ -117,6 +117,7 @@ def main(args):
         mx.plot_centrality_histogram(out_degree_centrality, 'OutDegree Centrality Distribution', f'{output_filename}_out_degree_centrality.png', args.visualize)
         mx.plot_centrality_histogram(betweenness_centrality, 'Betweenness Centrality Distribution', f'{output_filename}_betweenness_centrality.png', args.visualize)
         mx.plot_centrality_histogram(eigenvector_centrality, 'Eigenvector Centrality Distribution', f'{output_filename}_eigenvector_centrality.png', args.visualize)
+        mx.store_graph_in_gephi_format(matrix, f'{output_filename}_gephi.gexf')
 
     if args.csv == 1:
         print('Storing the Adjacency Matrix as a CSV File...')

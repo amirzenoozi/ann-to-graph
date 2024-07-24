@@ -157,6 +157,12 @@ def plot_centrality_histogram(centrality_metric, title, file_name, visualize):
         plt.show()
 
 
+def store_graph_in_gephi_format(adjacency_matrix, file_name):
+    # Create the graph from the adjacency matrix
+    G = create_graph_from_adjacency_matrix(adjacency_matrix)
+    nx.write_gexf(G, file_name)
+
+
 def create_graph_from_adjacency_matrix(adjacency_matrix):
     G = nx.DiGraph()
     size = len(adjacency_matrix)

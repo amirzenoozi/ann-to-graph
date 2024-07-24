@@ -10,7 +10,7 @@ def store_adjacency_matrix(matrix, filename):
 def store_matrix_parameters(data, filename):
     # Store Data in Json Format
     with open(filename, 'w') as file:
-        json.dump(data, file)
+        json.dump(data, file, indent=4)
 
 
 def write_all_epochs_to_csv(file_name, pth_file, sorted_values):
