@@ -29,7 +29,6 @@ learning_rate = 0.001
 batch_size = 4
 epochs = 5
 final_sparsity = 0.5
-pruning_epochs = 10
 
 
 def parse_args():
@@ -39,7 +38,7 @@ def parse_args():
     parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 64')
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
-    parser.add_argument('-P', '--pruning_type', type=str, default='during', help='Type of pruning?', choices=['before', 'during', 'after', 'manual', 'none'])
+    parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none'])
 
     return parser.parse_args()
 
@@ -375,6 +374,7 @@ def main(args):
     # Training loop
     start_time = time.time()
     for epoch in range(args.epochs):
+        torch.cuda.reset_peak_memory_stats()
         epoch_start_time = time.time()
         model.train()
 
@@ -382,8 +382,6 @@ def main(args):
         if args.pruning_type == 'manual':
             # modify_pruned_weights(model, final_sparsity)
             modify_weights_mocanu(model, final_sparsity, 0.2)
-
-        torch.cuda.reset_peak_memory_stats()
 
         total_loss = 0
         correct_train = 0
@@ -496,7 +494,7 @@ def main(args):
         # Early stopping
         early_stopping(avg_val_loss)
         if early_stopping.early_stop:
-            if training_info['stopped_at'] is not None:
+            if training_info['stopped_at'] is None:
                 training_info['stopped_at'] = epoch
                 print("Early stopping in epoch: ", epoch)
             # break
