@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
 
 from datetime import datetime
+from zeus.monitor import ZeusMonitor
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
 from torch.utils.data import DataLoader, random_split
 from torchvision import datasets, transforms
@@ -39,6 +40,7 @@ def parse_args():
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none'])
+    parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
 
     return parser.parse_args()
 
@@ -189,6 +191,7 @@ def modify_pruned_weights(model, sparsity_amount):
 def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
     with torch.no_grad():
         for name, module in model.named_modules():
+            # if name.startswith('classifier.') and isinstance(module, nn.Linear):
             if isinstance(module, nn.Linear):
                 if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
                     # Access weight_mask and weight_orig
@@ -317,19 +320,22 @@ def main(args):
 
     # Split dataset into training and validation sets
     train_size = int(0.8 * len(dataset))
-    val_size = len(dataset) - train_size
-    train_dataset, val_dataset = random_split(dataset, [train_size, val_size])
+    val_size = int((len(dataset) - train_size) / 2)
+    test_size = len(dataset) - train_size - val_size
+    train_dataset, val_dataset, test_dataset = random_split(dataset, [train_size, val_size, test_size])
 
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=2)
     val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
+    test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
 
     # Initialize the model, loss function, and optimizer
     model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
+    monitor = ZeusMonitor(gpu_indices=[torch.cuda.current_device()])
 
     if args.pruning_type == 'before':
-        apply_pruning(model, final_sparsity)
+        apply_pruning(model, args.sparsity)
     elif args.pruning_type == 'manual':
-        apply_random_pruning(model, final_sparsity)
+        apply_random_pruning(model, args.sparsity)
 
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.SGD(model.parameters(), lr=args.learning_rate)
@@ -346,13 +352,16 @@ def main(args):
         'batch_size': args.batch_size,
         'learning_rate': args.learning_rate,
         'pruning_type': args.pruning_type,
-        'final_sparsity': final_sparsity,
+        'final_sparsity': args.sparsity,
         'input_size': input_size,
         'hidden_size': hidden_size,
         'output_size': output_size,
+        'total_energy': '',
+        'dataset': 'MNIST',
         'stopped_at': None,
         'training_duration': None,
         'max_memory_allocated': 0,
+        'test_results': {},
         'epochs': {},
     }
 
@@ -373,15 +382,17 @@ def main(args):
 
     # Training loop
     start_time = time.time()
+    monitor.begin_window("training")
     for epoch in range(args.epochs):
+        monitor.begin_window("epoch")
         torch.cuda.reset_peak_memory_stats()
         epoch_start_time = time.time()
         model.train()
 
         # Calculate current sparsity level based on schedule
         if args.pruning_type == 'manual':
-            # modify_pruned_weights(model, final_sparsity)
-            modify_weights_mocanu(model, final_sparsity, 0.2)
+            # modify_pruned_weights(model, args.sparsity)
+            modify_weights_mocanu(model, args.sparsity, 0.2)
 
         total_loss = 0
         correct_train = 0
@@ -464,8 +475,10 @@ def main(args):
         # Calculate the peak memory allocated in the current epoch
         memory_allocated = torch.cuda.max_memory_allocated()
         epoch_memory_allocated.append(memory_allocated)
+        measurement = monitor.end_window("epoch")
 
-        print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, Val Loss: {avg_val_loss:.4f}, Train Accuracy: {train_accuracy:.2f}%, Val Accuracy: {val_accuracy:.2f}%')
+        print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, Val Loss: {avg_val_loss:.4f}, '
+              f'Train Accuracy: {train_accuracy:.2f}%, Val Accuracy: {val_accuracy:.2f}%, {measurement.total_energy}J')
 
         if not os.path.exists(target_directory):
             os.makedirs(target_directory)
@@ -487,6 +500,7 @@ def main(args):
             'val_recall': val_recall,
             'train_f1': train_f1,
             'val_f1': val_f1,
+            'energy': f'{measurement.total_energy}J',
             'train_duration': f'{epoch_end_time - epoch_start_time} seconds',
             'max_memory_allocated': f'{memory_allocated / (1024 ** 2):.2f} MB'
         }
@@ -497,19 +511,66 @@ def main(args):
             if training_info['stopped_at'] is None:
                 training_info['stopped_at'] = epoch
                 print("Early stopping in epoch: ", epoch)
-            # break
+            break
 
+    # Calculate the total training energy
+    measurement = monitor.end_window("training")
+    training_info['total_energy'] = f'{measurement.total_energy} J'
+    print(f"Entire training: {measurement.time} s, {measurement.total_energy} J")
     # Calculate the total training duration
     training_info['training_duration'] = f'{time.time() - start_time} seconds'
     # Calculate the maximum memory allocated during training
     training_info['max_memory_allocated'] = f'{max(epoch_memory_allocated) / (1024 ** 2):.2f} MB'
 
     if args.pruning_type == 'after':
-        apply_pruning(model, final_sparsity)
+        apply_pruning(model, args.sparsity)
 
     # Remove the pruning reparametrizations to make the model explicitly sparse
     if args.pruning_type != 'none':
         remove_pruning(model)
+
+    # Test loop (after training is complete)
+    model.eval()  # Set the model to evaluation mode
+    correct_test = 0
+    total_test = 0
+    all_labels_test = []
+    all_predictions_test = []
+
+    with torch.no_grad():  # No need to calculate gradients during testing
+        for inputs, labels in test_loader:
+            inputs, labels = inputs.to(device), labels.to(device)
+            inputs = inputs.view(-1, input_size)
+            outputs = model(inputs)
+            _, predicted = torch.max(outputs.data, 1)
+            total_test += labels.size(0)
+            correct_test += (predicted == labels).sum().item()
+
+            # Store labels and predictions for metrics calculation
+            all_labels_test.extend(labels.cpu().numpy())
+            all_predictions_test.extend(predicted.cpu().numpy())
+
+    test_accuracy = 100 * correct_test / total_test
+
+    # Calculate additional metrics for test data
+    test_precision = precision_score(all_labels_test, all_predictions_test, average='macro')
+    test_recall = recall_score(all_labels_test, all_predictions_test, average='macro')
+    test_f1 = f1_score(all_labels_test, all_predictions_test, average='macro')
+
+    print('=====================================')
+    print('Test Results:')
+    print(f'Test Accuracy: {test_accuracy:.2f}%')
+    print(f'Test Precision: {test_precision:.4f}')
+    print(f'Test Recall: {test_recall:.4f}')
+    print(f'Test F1 Score: {test_f1:.4f}')
+    print('=====================================')
+
+    # Save the test results to the training_info dictionary
+    training_info['test_results'] = {
+        'test_accuracy': test_accuracy,
+        'test_precision': test_precision,
+        'test_recall': test_recall,
+        'test_f1': test_f1
+    }
 
     # Save the training plot metrics
     generate_metrics_plot(train_losses, val_losses, target_directory, 'training_loss_plot.png', training_info['stopped_at'])
