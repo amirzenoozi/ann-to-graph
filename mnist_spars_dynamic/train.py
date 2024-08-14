@@ -425,7 +425,7 @@ def main(args):
         train_accuracies.append(train_accuracy)
 
         # Calculate additional metrics for training data
-        train_precision = precision_score(all_labels_train, all_predictions_train, average='macro')
+        train_precision = precision_score(all_labels_train, all_predictions_train, average='macro', zero_division=0)
         train_precisions.append(train_precision)
         train_recall = recall_score(all_labels_train, all_predictions_train, average='macro')
         train_recalls.append(train_recall)
@@ -462,7 +462,7 @@ def main(args):
         val_accuracies.append(val_accuracy)
 
         # Calculate additional metrics for validation data
-        val_precision = precision_score(all_labels_val, all_predictions_val, average='macro')
+        val_precision = precision_score(all_labels_val, all_predictions_val, average='macro', zero_division=0)
         val_precisions.append(val_precision)
         val_recall = recall_score(all_labels_val, all_predictions_val, average='macro')
         val_recalls.append(val_recall)
@@ -552,7 +552,7 @@ def main(args):
     test_accuracy = 100 * correct_test / total_test
 
     # Calculate additional metrics for test data
-    test_precision = precision_score(all_labels_test, all_predictions_test, average='macro')
+    test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
     test_recall = recall_score(all_labels_test, all_predictions_test, average='macro')
     test_f1 = f1_score(all_labels_test, all_predictions_test, average='macro')
 
