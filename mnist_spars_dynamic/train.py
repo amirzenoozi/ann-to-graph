@@ -316,7 +316,7 @@ def main(args):
 
     # Load MNIST dataset
     transform = transforms.Compose([transforms.Grayscale(), transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))])
-    dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
+    dataset = datasets.MNIST(root=args.data_dir, train=True, download=False, transform=transform)
 
     # Split dataset into training and validation sets
     train_size = int(0.8 * len(dataset))
@@ -330,7 +330,7 @@ def main(args):
 
     # Initialize the model, loss function, and optimizer
     model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
-    monitor = ZeusMonitor()
+    monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
         apply_pruning(model, args.sparsity)
