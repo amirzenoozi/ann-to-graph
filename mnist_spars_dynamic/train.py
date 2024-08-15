@@ -330,7 +330,7 @@ def main(args):
 
     # Initialize the model, loss function, and optimizer
     model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
-    monitor = ZeusMonitor(gpu_indices=[torch.cuda.current_device()])
+    monitor = ZeusMonitor()
 
     if args.pruning_type == 'before':
         apply_pruning(model, args.sparsity)
@@ -343,8 +343,15 @@ def main(args):
     # Directory to save model checkpoints
     checkpoint_dir = 'model_checkpoints'
     os.makedirs(checkpoint_dir, exist_ok=True)
+    pruning_names = {
+        'before': 'PreTraining',
+        'none': 'None',
+        'manual': 'SetMethod',
+        'after': 'PostTraining',
+    }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-    target_directory = os.path.join(checkpoint_dir, current_date)
+    target_folder_name = f'Dataset-MNIST__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
+    target_directory = os.path.join(checkpoint_dir, target_folder_name)
 
     # Training information
     training_info = {
@@ -478,7 +485,7 @@ def main(args):
         measurement = monitor.end_window("epoch")
 
         print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, Val Loss: {avg_val_loss:.4f}, '
-              f'Train Accuracy: {train_accuracy:.2f}%, Val Accuracy: {val_accuracy:.2f}%, {measurement.total_energy}J')
+              f'Train Accuracy: {train_accuracy:.2f}%, Val Accuracy: {val_accuracy:.2f}%, Energy: {measurement.total_energy}J')
 
         if not os.path.exists(target_directory):
             os.makedirs(target_directory)
@@ -524,6 +531,9 @@ def main(args):
 
     if args.pruning_type == 'after':
         apply_pruning(model, args.sparsity)
+        # Save the model checkpoint after pruning
+        checkpoint_path = os.path.join(target_directory, f'post_pruned_model.pth')
+        torch.save(model.state_dict(), checkpoint_path)
 
     # Remove the pruning reparametrizations to make the model explicitly sparse
     if args.pruning_type != 'none':
