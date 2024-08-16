@@ -1,0 +1,656 @@
+import argparse
+import os
+import pathlib
+import torch
+import json
+import time
+import medmnist
+
+import torch.nn as nn
+import torch.optim as optim
+import matplotlib.pyplot as plt
+import torch.nn.utils.prune as tprune
+
+from medmnist import INFO
+from datetime import datetime
+from zeus.monitor import ZeusMonitor
+from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
+from torch.utils.data import DataLoader, random_split
+from torchvision import datasets, transforms, models
+from torch.multiprocessing import freeze_support
+from early_stopping import EarlyStopping
+
+# Set random seed for reproducibility
+torch.manual_seed(42)
+
+# Hyperparameters
+input_size = 28 * 28
+hidden_size = 16
+output_size = 10 # The Number of MNIST Dataset Classes
+learning_rate = 0.001
+batch_size = 4
+epochs = 5
+final_sparsity = 0.5
+
+os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+
+
+def parse_args():
+    desc = "Train a model to classify images of dogs and cats"
+    parser = argparse.ArgumentParser(description=desc)
+    parser.add_argument('-E', '--epochs', type=int, default=10, help='Number of epochs to train the model: Default is 10')
+    parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 64')
+    parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
+    parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
+    parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none'])
+    parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
+    parser.add_argument('-K', '--dataset', type=str, default='bloodmnist', help='Choose DataSet Name From MedMNIST Dataset', choices=['bloodmnist', 'breastmnist', 'chestmnist', 'dermamnist', 'octmnist', 'organamnist', 'organcmnist', 'organsmnist', 'pathmnist', 'pneumoniamnist', 'retinamnist', 'tissuemnist'])
+
+    return parser.parse_args()
+
+
+def initialize_tracking(model):
+    for module in model.modules():
+        if isinstance(module, nn.Linear):
+            # Initialize a boolean tensor to track modified weights
+            module.modified_weights = torch.zeros_like(module.weight, dtype=torch.bool)
+
+
+# This Version Is Working On UnPruned Models
+def modify_negative_weights(model):
+    with torch.no_grad():
+        for name, module in model.named_modules():
+            if isinstance(module, nn.Linear):
+                weights = module.weight.data
+
+                # Find all negative weights
+                zero_weight_indices = (weights <= 0).nonzero(as_tuple=True)
+
+                # Replace zero weights with the specified random weight
+                if len(zero_weight_indices[0]) > 0:
+                    random_weight = torch.tensor(50.0, device=weights.device).clone().detach()
+                    weights.index_put_(zero_weight_indices, random_weight)
+
+
+# It Modifies The Pruned Weights To 50
+def modify_weights_zero(model):
+    with torch.no_grad():
+        for name, module in model.named_modules():
+            if isinstance(module, nn.Linear):
+                if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
+                    # Access weight_mask and weight_orig
+                    weight_mask = module.weight_mask
+                    weight_orig = module.weight_orig
+                    weights = module.weight
+
+
+                    # Find indices where weight_mask is zero (indicating pruned weights)
+                    pruned_indices = (weight_mask == 0).nonzero(as_tuple=True)
+
+                    # # Update the original weights at the pruned indices to 50
+                    if len(pruned_indices[0]) > 0:
+                        random_weight = torch.tensor(50.0, device=weights.device).clone().detach()
+                        weight_orig.index_put_(pruned_indices, random_weight)
+                        weights.index_put_(pruned_indices, random_weight)
+
+
+def modify_retained_weights(model, percentage=0.2):
+    with torch.no_grad():
+        for name, module in model.named_modules():
+            if isinstance(module, nn.Linear):
+                if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
+                    # Access weight_mask and weight_orig
+                    weight_mask = module.weight_mask
+                    weight_orig = module.weight_orig
+                    weights = module.weight
+
+                    # Get indices where weight_mask is 1 (not pruned weights)
+                    not_pruned_indices = (weight_mask == 1).nonzero(as_tuple=True)
+
+                    # Get the values of not pruned weights
+                    not_pruned_weights = weight_orig[not_pruned_indices]
+
+                    # Separate positive and negative weights
+                    p_weights = not_pruned_weights[not_pruned_weights > 0]
+                    n_weights = not_pruned_weights[not_pruned_weights < 0]
+
+                    # Calculate number of weights to select
+                    num_weights_to_select = int(len(not_pruned_weights) * percentage / 2)
+
+                    # Get top positive weights
+                    top_positive_indices = torch.topk(not_pruned_weights, num_weights_to_select, largest=True).indices
+                    # Get top negative weights
+                    top_negative_indices = torch.topk(not_pruned_weights, num_weights_to_select, largest=False).indices
+
+                    if len(top_positive_indices) > 0:
+                        # sp_indices means smallest positive indices
+                        sp_indices = torch.topk(p_weights, num_weights_to_select, largest=False).indices
+                        # Ensure indices are within bounds
+                        sp_indices = sp_indices[:min(num_weights_to_select, len(sp_indices))]
+                        # Map back to original indices
+                        sp_original_indices = (not_pruned_weights.unsqueeze(0) == p_weights[sp_indices].unsqueeze(1)).nonzero(as_tuple=True)
+                        # Generate random positive values
+                        random_positive_weights = torch.abs(torch.randn(num_weights_to_select, device=weights.device))
+
+                        # Update the original positive weights using the random positive values
+                        weight_orig.index_put_((not_pruned_indices[0][top_positive_indices], not_pruned_indices[1][top_positive_indices]), random_positive_weights)
+                        weights.index_put_((not_pruned_indices[0][top_positive_indices], not_pruned_indices[1][top_positive_indices]), random_positive_weights)
+
+                    if len(top_negative_indices) > 0:
+                        # ln_indices means largest negative indices
+                        ln_indices = torch.topk(n_weights, num_weights_to_select, largest=True).indices
+                        # Ensure indices are within bounds
+                        ln_indices = ln_indices[:min(num_weights_to_select, len(ln_indices))]
+                        ln_original_indices = (not_pruned_weights.unsqueeze(0) == n_weights[ln_indices].unsqueeze(1)).nonzero(as_tuple=True)
+                        # Generate random negative values
+                        random_negative_weights = -torch.abs(torch.randn(num_weights_to_select, device=weights.device))
+
+                        # Update the original negative weights using the random negative values
+                        weight_orig.index_put_((not_pruned_indices[0][top_negative_indices], not_pruned_indices[1][top_negative_indices]), random_negative_weights)
+                        weights.index_put_((not_pruned_indices[0][top_negative_indices], not_pruned_indices[1][top_negative_indices]),random_negative_weights)
+
+
+def modify_pruned_weights(model, sparsity_amount):
+    with torch.no_grad():
+        for name, module in model.named_modules():
+            if isinstance(module, nn.Linear):
+                if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
+                    # Access weight_mask and weight_orig
+                    weight_mask = module.weight_mask
+                    weight_orig = module.weight_orig
+                    weights = module.weight
+
+                    # Step 1: Set random weights for the pruned weights and update the weight_mask
+                    pruned_indices = (weight_mask == 0).nonzero(as_tuple=True)
+                    if len(pruned_indices[0]) > 0:
+                        random_weights = torch.randn(len(pruned_indices[0]), device=weights.device)
+                        weight_orig.index_put_(pruned_indices, random_weights)
+                        weights.index_put_(pruned_indices, random_weights)
+                        weight_mask.index_put_(pruned_indices, torch.ones(len(pruned_indices[0]), device=weights.device))
+
+                    # Step 2: Prune the smallest positive and largest negative weights
+                    not_pruned_indices = (weight_mask == 1).nonzero(as_tuple=True)
+                    not_pruned_weights = weight_orig[not_pruned_indices]
+
+                    num_weights_to_prune = int(len(not_pruned_weights) * sparsity_amount)
+
+                    if num_weights_to_prune > 0:
+                        # Get indices of the smallest positive weights
+                        positive_weights = not_pruned_weights[not_pruned_weights > 0]
+                        if len(positive_weights) > 0:
+                            num_positive_to_prune = min(num_weights_to_prune, len(positive_weights))
+                            smallest_positive_indices = torch.topk(positive_weights, num_positive_to_prune, largest=False).indices
+                            smallest_positive_original_indices = tuple(index[smallest_positive_indices] for index in not_pruned_indices)
+                            weight_mask.index_put_(smallest_positive_original_indices, torch.zeros(len(smallest_positive_indices), device=weights.device))
+
+                        # Get indices of the largest negative weights
+                        negative_weights = not_pruned_weights[not_pruned_weights < 0]
+                        if len(negative_weights) > 0:
+                            num_negative_to_prune = min(num_weights_to_prune, len(negative_weights))
+                            largest_negative_indices = torch.topk(negative_weights, num_negative_to_prune, largest=True).indices
+                            largest_negative_original_indices = tuple(index[largest_negative_indices] for index in not_pruned_indices)
+                            weight_mask.index_put_(largest_negative_original_indices, torch.zeros(len(largest_negative_indices), device=weights.device))
+
+
+def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
+    with torch.no_grad():
+        for name, module in model.named_modules():
+            if name.startswith('classifier.') and isinstance(module, nn.Linear):
+                if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
+                    # Access weight_mask and weight_orig
+                    weight_mask = module.weight_mask
+                    weight_orig = module.weight_orig
+                    weights = module.weight
+
+                    not_pruned_indices = (weight_mask == 1).nonzero(as_tuple=True)
+                    not_pruned_weights = weight_orig[not_pruned_indices]
+
+                    num_to_prune = int(not_pruned_weights.numel() * prune_percentage)
+                    positive_num = num_to_prune // 2
+                    negative_num = num_to_prune - positive_num
+
+                    if num_to_prune > 0:
+                        positive_weights = not_pruned_weights[not_pruned_weights > 0]
+                        if positive_weights.numel() > 0:
+                            pos_indices = (not_pruned_weights > 0).nonzero(as_tuple=True)[0]
+                            smallest_pos_indices = pos_indices[torch.topk(positive_weights, positive_num, largest=False).indices]
+                        else:
+                            smallest_pos_indices = torch.tensor([], dtype=torch.long)
+
+                        negative_weights = not_pruned_weights[not_pruned_weights < 0]
+                        if negative_weights.numel() > 0:
+                            neg_indices = (not_pruned_weights < 0).nonzero(as_tuple=True)[0]
+                            largest_neg_indices = neg_indices[torch.topk(negative_weights, negative_num, largest=True).indices]
+                        else:
+                            largest_neg_indices = torch.tensor([], dtype=torch.long)
+
+                    random_positive_weights = torch.randn(positive_num, device=weights.device)
+                    random_negative_weights = -torch.randn(negative_num, device=weights.device)
+
+                    prune_indices = torch.cat((smallest_pos_indices, largest_neg_indices))
+                    random_weights = torch.cat((random_positive_weights, random_negative_weights))
+
+                    row_indices = not_pruned_indices[0][prune_indices]
+                    col_indices = not_pruned_indices[1][prune_indices]
+
+                    # Remove the smallest weights that we found
+                    weight_mask.index_put_((row_indices, col_indices), torch.zeros(num_to_prune, device=weights.device))
+
+                    # Generate new connections
+                    zero_mask_indices = (weight_mask == 0).nonzero(as_tuple=True)
+                    if len(zero_mask_indices[0]) >= num_to_prune:
+                        random_zero_indices = torch.randperm(len(zero_mask_indices[0]))[:num_to_prune]
+                        selected_zero_mask_indices = (zero_mask_indices[0][random_zero_indices], zero_mask_indices[1][random_zero_indices])
+                        weight_mask.index_put_(selected_zero_mask_indices, torch.ones(num_to_prune, device=weights.device))
+
+
+                    # if name == 'fc3':
+                    #     print(positive_num, negative_num)
+                    #     print(positive_weights)
+                    #     print(negative_weights)
+                    #     print(weight_orig)
+                    #     print(row_indices, col_indices)
+
+
+def apply_pruning(model, amount):
+    for name, module in model.named_modules():
+        if name.startswith('classifier.') and isinstance(module, nn.Linear):
+            tprune.l1_unstructured(module, name='weight', amount=amount)
+
+
+def apply_random_pruning(model, amount):
+    # Apply Erdős–Rényi random graph initialization
+    for name, module in model.named_modules():
+        if name.startswith('classifier.') and isinstance(module, nn.Linear):
+            tprune.random_unstructured(module, name='weight', amount=amount)
+
+
+def remove_pruning(model):
+    for name, module in model.named_modules():
+        if isinstance(module, nn.Linear):
+            tprune.remove(module, 'weight')
+
+
+def calculate_sparsity(epoch, total_epochs, initial_sparsity, final_sparsity, pruning_epochs):
+    # Linear sparsity schedule starting after `pruning_epochs` epochs
+    if epoch >= pruning_epochs:
+        return initial_sparsity + (final_sparsity - initial_sparsity) * ((epoch - pruning_epochs) / (total_epochs - pruning_epochs))
+    else:
+        return initial_sparsity
+
+
+def generate_metrics_plot(train, val, target_directory, filename, early_stopping_epoch=None):
+    epochs_range = range(1, len(train) + 1)
+    plt.figure(figsize=(10, 5))
+
+    plt.plot(epochs_range, train, 'r', label='Training')
+    plt.plot(epochs_range, val, 'b', label='Validation')
+
+    plt.xlabel('Epochs')
+    plt.ylabel('Value')
+
+    plt.legend()
+    plt.title('Training, Validation Plot')
+    plt.xticks(epochs_range)
+    plt.grid(True)
+
+    # Highlight the early stopping epoch if provided
+    if early_stopping_epoch is not None:
+        # Add a vertical line at the early stopping epoch
+        plt.axvline(x=early_stopping_epoch, color='g', linestyle='--', label='Early Stopping')
+
+        # Annotate the early stopping epoch with an arrow and text
+        plt.annotate('Early Stopping\nEpoch: {}'.format(early_stopping_epoch),
+                     xy=(early_stopping_epoch, val[early_stopping_epoch - 1]),
+                     xytext=(early_stopping_epoch + 1, max(train + val) * 0.9),
+                     arrowprops=dict(facecolor='green', shrink=0.05),
+                     horizontalalignment='left',
+                     verticalalignment='top')
+
+    plt.tight_layout()
+    plt.savefig(os.path.join(target_directory, filename))
+    # plt.show()
+
+
+def main(args):
+    # Check if GPU is available
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    print(f'Using device: {device}')
+
+    # Extract the dataset and its metadata
+    info = INFO[args.dataset]
+    task, in_channel, num_classes = info['task'], info['n_channels'], len(info['label'])
+    DataClass = getattr(medmnist, info['python_class'])
+
+    total_padding = max(0, 224 - 28)
+    padding_left, padding_top = total_padding // 2, total_padding // 2
+    padding_right, padding_bottom = total_padding - padding_left, total_padding - padding_top
+
+    data_transform = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant')
+    ])
+
+    # Create the datasets
+    train_dataset = DataClass(split='train', transform=data_transform, download=False, as_rgb=True, size=28, root=args.data_dir)
+    val_dataset = DataClass(split='val', transform=data_transform, download=False, as_rgb=True, size=28, root=args.data_dir)
+    test_dataset = DataClass(split='test', transform=data_transform, download=False, as_rgb=True, size=28, root=args.data_dir)
+
+    # Create the dataloaders
+    train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=4)
+    val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4)
+    test_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4)
+
+    # Initialize the model, loss function, and optimizer
+    model = models.vgg16(pretrained=True)
+    model.classifier[6] = nn.Linear(model.classifier[6].in_features, len(info['label']))
+    model = model.to(device)
+    monitor = ZeusMonitor()
+
+    if args.pruning_type == 'before':
+        apply_pruning(model, args.sparsity)
+    elif args.pruning_type == 'manual':
+        apply_random_pruning(model, args.sparsity)
+
+    optimizer = optim.AdamW(model.parameters(), lr=args.learning_rate)
+    if task == "multi-label, binary-class":
+        criterion = nn.BCEWithLogitsLoss().to(device)
+        prediction = nn.Sigmoid()
+    else:
+        criterion = nn.CrossEntropyLoss().to(device)
+        prediction = nn.Softmax(dim=1)
+
+    # Directory to save model checkpoints
+    checkpoint_dir = 'model_checkpoints'
+    os.makedirs(checkpoint_dir, exist_ok=True)
+    pruning_names = {
+        'before': 'PreTraining',
+        'none': 'None',
+        'manual': 'SetMethod',
+        'after': 'PostTraining',
+    }
+    current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+    target_folder_name = f'Dataset-{args.dataset}__Sparsity-{int(args.sparsity * 100)}__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
+    target_directory = os.path.join(checkpoint_dir, target_folder_name)
+
+    # Training information
+    training_info = {
+        'total_epochs': args.epochs,
+        'batch_size': args.batch_size,
+        'learning_rate': args.learning_rate,
+        'pruning_type': args.pruning_type,
+        'final_sparsity': args.sparsity,
+        'input_size': input_size,
+        'hidden_size': hidden_size,
+        'output_size': output_size,
+        'total_energy': '',
+        'dataset': 'MNIST',
+        'stopped_at': None,
+        'training_duration': None,
+        'max_memory_allocated': 0,
+        'test_results': {},
+        'epochs': {},
+    }
+
+    # Early stopping object
+    early_stopping = EarlyStopping(patience=5, min_delta=0.01)
+
+    train_losses = []
+    val_losses = []
+    train_accuracies = []
+    val_accuracies = []
+    train_precisions = []
+    val_precisions = []
+    train_recalls = []
+    val_recalls = []
+    train_f1s = []
+    val_f1s = []
+    epoch_memory_allocated = []
+
+    # Training loop
+    start_time = time.time()
+    monitor.begin_window("training")
+    for epoch in range(args.epochs):
+        monitor.begin_window("epoch")
+        torch.cuda.reset_peak_memory_stats()
+        epoch_start_time = time.time()
+        model.train()
+
+        # Calculate current sparsity level based on schedule
+        if args.pruning_type == 'manual':
+            # modify_pruned_weights(model, args.sparsity)
+            modify_weights_mocanu(model, args.sparsity, 0.2)
+
+        total_loss = 0
+        correct_train = 0
+        total_train = 0
+        all_labels_train = []
+        all_predictions_train = []
+
+        for inputs, labels in train_loader:
+            inputs = inputs.to(device)
+            if task == 'multi-label, binary-class':
+                labels = labels.to(torch.float32).to(device)
+            else:
+                labels = torch.squeeze(labels, 1).long().to(device)
+
+            # Run the forward pass
+            outputs = model(inputs)
+
+            # Compute the loss and perform backpropagation
+            loss = criterion(outputs, labels)
+            total_loss += loss.item()
+            loss.backward()
+
+            # Update the weights
+            optimizer.step()
+            optimizer.zero_grad()
+
+            _, predicted = torch.max(outputs.data, 1)
+            total_train += labels.size(0)
+            correct_train += (predicted == labels).sum().item()
+
+            # Store labels and predictions for metrics calculation
+            all_labels_train.extend(labels.cpu().numpy())
+            all_predictions_train.extend(predicted.cpu().numpy())
+
+        avg_train_loss = total_loss / len(train_loader)
+        train_losses.append(avg_train_loss)
+
+        train_accuracy = 100 * correct_train / total_train
+        train_accuracies.append(train_accuracy)
+
+        # Calculate additional metrics for training data
+        train_precision = precision_score(all_labels_train, all_predictions_train, average='macro', zero_division=0)
+        train_precisions.append(train_precision)
+        train_recall = recall_score(all_labels_train, all_predictions_train, average='macro')
+        train_recalls.append(train_recall)
+        train_f1 = f1_score(all_labels_train, all_predictions_train, average='macro')
+        train_f1s.append(train_f1)
+
+        # Validation loop
+        model.eval()
+        val_loss = 0
+        correct_val = 0
+        total_val = 0
+        all_labels_val = []
+        all_predictions_val = []
+
+        for inputs, labels in val_loader:
+            inputs = inputs.to(device)
+            if task == 'multi-label, binary-class':
+                labels = labels.to(torch.float32).to(device)
+            else:
+                labels = torch.squeeze(labels, 1).long().to(device)
+
+            # Run the forward pass
+            outputs = model(inputs)
+            # Compute the loss and perform backpropagation
+            loss = criterion(outputs, labels)
+            val_loss += loss.item()
+
+            _, predicted = torch.max(outputs.data, 1)
+            total_val += labels.size(0)
+            correct_val += (predicted == labels).sum().item()
+
+            # Store labels and predictions for metrics calculation
+            all_labels_val.extend(labels.cpu().numpy())
+            all_predictions_val.extend(predicted.cpu().numpy())
+
+        avg_val_loss = val_loss / len(val_loader)
+        val_losses.append(avg_val_loss)
+
+        val_accuracy = 100 * correct_val / total_val
+        val_accuracies.append(val_accuracy)
+
+        # Calculate additional metrics for validation data
+        val_precision = precision_score(all_labels_val, all_predictions_val, average='macro', zero_division=0)
+        val_precisions.append(val_precision)
+        val_recall = recall_score(all_labels_val, all_predictions_val, average='macro')
+        val_recalls.append(val_recall)
+        val_f1 = f1_score(all_labels_val, all_predictions_val, average='macro')
+        val_f1s.append(val_f1)
+
+        # Calculate the epoch training duration
+        epoch_end_time = time.time()
+
+        # Calculate the peak memory allocated in the current epoch
+        memory_allocated = torch.cuda.max_memory_allocated()
+        epoch_memory_allocated.append(memory_allocated)
+        measurement = monitor.end_window("epoch")
+
+        print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, Val Loss: {avg_val_loss:.4f}, '
+              f'Train Accuracy: {train_accuracy:.2f}%, Val Accuracy: {val_accuracy:.2f}%, Energy: {measurement.total_energy}J')
+
+        if not os.path.exists(target_directory):
+            os.makedirs(target_directory)
+
+        # Save the model checkpoint
+        checkpoint_path = os.path.join(target_directory, f'model_epoch_{epoch + 1}.pth')
+        torch.save(model.state_dict(), checkpoint_path)
+
+
+        # Store the training information
+        training_info['epochs'][epoch] = {
+            'train_loss': avg_train_loss,
+            'val_loss': avg_val_loss,
+            'train_accuracy': train_accuracy,
+            'val_accuracy': val_accuracy,
+            'train_precision': train_precision,
+            'val_precision': val_precision,
+            'train_recall': train_recall,
+            'val_recall': val_recall,
+            'train_f1': train_f1,
+            'val_f1': val_f1,
+            'energy': f'{measurement.total_energy}J',
+            'train_duration': f'{epoch_end_time - epoch_start_time} seconds',
+            'max_memory_allocated': f'{memory_allocated / (1024 ** 2):.2f} MB'
+        }
+
+        # Early stopping
+        early_stopping(avg_val_loss)
+        if early_stopping.early_stop:
+            if training_info['stopped_at'] is None:
+                training_info['stopped_at'] = epoch
+                print("Early stopping in epoch: ", epoch)
+            break
+
+    # Calculate the total training energy
+    measurement = monitor.end_window("training")
+    training_info['total_energy'] = f'{measurement.total_energy} J'
+    print(f"Entire training: {measurement.time} s, {measurement.total_energy} J")
+    # Calculate the total training duration
+    training_info['training_duration'] = f'{time.time() - start_time} seconds'
+    # Calculate the maximum memory allocated during training
+    training_info['max_memory_allocated'] = f'{max(epoch_memory_allocated) / (1024 ** 2):.2f} MB'
+
+    if args.pruning_type == 'after':
+        apply_pruning(model, args.sparsity)
+        # Save the model checkpoint after pruning
+        checkpoint_path = os.path.join(target_directory, f'post_pruned_model.pth')
+        torch.save(model.state_dict(), checkpoint_path)
+
+    # Remove the pruning reparametrizations to make the model explicitly sparse
+    if args.pruning_type != 'none':
+        remove_pruning(model)
+
+    # Test loop (after training is complete)
+    model.eval()  # Set the model to evaluation mode
+    correct_test = 0
+    total_test = 0
+    all_labels_test = []
+    all_predictions_test = []
+
+    total_inference_time = 0
+    num_batches = 0
+
+    with torch.no_grad():  # No need to calculate gradients during testing
+        for inputs, labels in test_loader:
+            inputs, labels = inputs.to(device), labels.to(device)
+            inputs = inputs.view(-1, input_size)
+
+            start_time = time.time()
+            outputs = model(inputs)
+            end_time = time.time()
+
+            batch_inference_time = end_time - start_time
+            total_inference_time += batch_inference_time
+            num_batches += 1
+
+            _, predicted = torch.max(outputs.data, 1)
+            total_test += labels.size(0)
+            correct_test += (predicted == labels).sum().item()
+
+            # Store labels and predictions for metrics calculation
+            all_labels_test.extend(labels.cpu().numpy())
+            all_predictions_test.extend(predicted.cpu().numpy())
+
+    # Calculate average inference time per batch
+    avg_inference_time_per_batch = total_inference_time / num_batches
+
+    test_accuracy = 100 * correct_test / total_test
+
+    # Calculate additional metrics for test data
+    test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
+    test_recall = recall_score(all_labels_test, all_predictions_test, average='macro')
+    test_f1 = f1_score(all_labels_test, all_predictions_test, average='macro')
+
+    print('=====================================')
+    print('Test Results:')
+    print(f'Test Accuracy: {test_accuracy:.2f}%')
+    print(f'Test Precision: {test_precision:.4f}')
+    print(f'Test Recall: {test_recall:.4f}')
+    print(f'Test F1 Score: {test_f1:.4f}')
+    print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
+    print('=====================================')
+
+    # Save the test results to the training_info dictionary
+    training_info['test_results'] = {
+        'test_accuracy': test_accuracy,
+        'test_precision': test_precision,
+        'test_recall': test_recall,
+        'test_f1': test_f1,
+        'avg_inference_time_per_batch': avg_inference_time_per_batch
+    }
+
+    # Save the training plot metrics
+    generate_metrics_plot(train_losses, val_losses, target_directory, 'training_loss_plot.png', training_info['stopped_at'])
+    generate_metrics_plot(train_accuracies, val_accuracies, target_directory, 'training_accuracy_plot.png', training_info['stopped_at'])
+    generate_metrics_plot(train_precisions, val_precisions, target_directory, 'training_precision_plot.png', training_info['stopped_at'])
+    generate_metrics_plot(train_recalls, val_recalls, target_directory, 'training_recall_plot.png', training_info['stopped_at'])
+    generate_metrics_plot(train_f1s, val_f1s, target_directory, 'training_f1_plot.png', training_info['stopped_at'])
+
+    with open(os.path.join(target_directory, 'model.json'), 'w') as file:
+        json.dump(training_info, file, indent=4)
+
+
+if __name__ == '__main__':
+    # Call the main function
+    args = parse_args()
+
+    # Add the freeze_support() call for Windows
+    freeze_support()
+
+    # Call the main function
+    main(args)
