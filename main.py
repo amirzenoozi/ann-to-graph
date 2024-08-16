@@ -2,7 +2,7 @@ import argparse
 import torch
 import visualizer
 from pathlib import Path
-from mnist_spars_dynamic.model import DynamicSparseMLP
+from mnist_mlp.model import DynamicSparseMLP
 import matrix as mx
 import scripts as sc
 from timeit import default_timer as timer
