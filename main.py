@@ -2,11 +2,7 @@ import argparse
 import torch
 import visualizer
 from pathlib import Path
-from mnist.model import MLP
-from dog_vs_cat.model import DogVsCats
-from mnist_sparse.model import SparseMLP
 from mnist_spars_dynamic.model import DynamicSparseMLP
-from fmnist.model import MLP as FMNIST_Model
 import matrix as mx
 import scripts as sc
 from timeit import default_timer as timer
@@ -16,7 +12,7 @@ def parse_args():
     desc = "Visualize the Neural Network Architecture from a PyTorch Model Checkpoint"
     parser = argparse.ArgumentParser(description=desc)
     parser.add_argument('-P', '--pth', type=str, default='./models/mlp_model.pth', help='What is Your Model Path?')
-    parser.add_argument('-M', '--model', type=str, default='MNIST', help='MNIST or DogVsCat?', choices=['MNIST', 'DogVsCat', 'SMNIST', 'FMNIST', 'SMNISTD'])
+    parser.add_argument('-M', '--model', type=str, default='MNIST', help='MNIST or DogVsCat?', choices=['MNIST'])
     parser.add_argument('-J', '--json', type=int, default=0, help='Save the Json Parameters? (1/0)', choices=[0, 1])
     parser.add_argument('-C', '--csv', type=int, default=0, help='Save the Matrix as a CSV File? (1/0)', choices=[0, 1])
     parser.add_argument('-V', '--visualize', type=int, default=0, help='Visualize the Network? (1/0)', choices=[0, 1])
@@ -30,24 +26,7 @@ def main(args):
         input_size = 28 * 28
         hidden_size = 16
         output_size = 10
-        model = MLP(input_size, hidden_size, output_size)
-    elif args.model == 'DogVsCat':
-        model = DogVsCats()
-    elif args.model == 'SMNIST':
-        input_size = 28 * 28
-        hidden_size = 16
-        output_size = 10
-        model = SparseMLP(input_size, hidden_size, output_size)
-    elif args.model == 'SMNISTD':
-        input_size = 28 * 28
-        hidden_size = 16
-        output_size = 10
         model = DynamicSparseMLP(input_size, hidden_size, output_size)
-    elif args.model == 'FMNIST':
-        input_size = 28 * 28
-        hidden_size = 64
-        output_size = 10
-        model = FMNIST_Model(input_size, hidden_size, output_size)
     else:
         print('Model not found!')
         return
