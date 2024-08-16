@@ -1,6 +1,9 @@
 .idea
 .venv
 *.csv
+/depricated_codes/**/dataset
+/depricated_codes/**/model_checkpoints/*
+
 /*/dataset
 /*/model_checkpoints/*/
 /*/model_checkpoints/*.csv
