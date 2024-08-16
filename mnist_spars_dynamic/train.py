@@ -31,6 +31,8 @@ batch_size = 4
 epochs = 5
 final_sparsity = 0.5
 
+os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+
 
 def parse_args():
     desc = "Train a model to classify images of dogs and cats"
@@ -306,7 +308,7 @@ def generate_metrics_plot(train, val, target_directory, filename, early_stopping
 
     plt.tight_layout()
     plt.savefig(os.path.join(target_directory, filename))
-    plt.show()
+    # plt.show()
 
 
 def main(args):
@@ -546,11 +548,22 @@ def main(args):
     all_labels_test = []
     all_predictions_test = []
 
+    total_inference_time = 0
+    num_batches = 0
+
     with torch.no_grad():  # No need to calculate gradients during testing
         for inputs, labels in test_loader:
             inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(-1, input_size)
+
+            start_time = time.time()
             outputs = model(inputs)
+            end_time = time.time()
+
+            batch_inference_time = end_time - start_time
+            total_inference_time += batch_inference_time
+            num_batches += 1
+
             _, predicted = torch.max(outputs.data, 1)
             total_test += labels.size(0)
             correct_test += (predicted == labels).sum().item()
@@ -558,6 +571,9 @@ def main(args):
             # Store labels and predictions for metrics calculation
             all_labels_test.extend(labels.cpu().numpy())
             all_predictions_test.extend(predicted.cpu().numpy())
+
+    # Calculate average inference time per batch
+    avg_inference_time_per_batch = total_inference_time / num_batches
 
     test_accuracy = 100 * correct_test / total_test
 
@@ -572,6 +588,7 @@ def main(args):
     print(f'Test Precision: {test_precision:.4f}')
     print(f'Test Recall: {test_recall:.4f}')
     print(f'Test F1 Score: {test_f1:.4f}')
+    print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
     print('=====================================')
 
     # Save the test results to the training_info dictionary
@@ -579,7 +596,8 @@ def main(args):
         'test_accuracy': test_accuracy,
         'test_precision': test_precision,
         'test_recall': test_recall,
-        'test_f1': test_f1
+        'test_f1': test_f1,
+        'avg_inference_time_per_batch': avg_inference_time_per_batch
     }
 
     # Save the training plot metrics
