@@ -43,6 +43,7 @@ def parse_args():
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
+    parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
 
     return parser.parse_args()
 
@@ -343,7 +344,7 @@ def main(args):
     optimizer = optim.SGD(model.parameters(), lr=args.learning_rate)
 
     # Directory to save model checkpoints
-    checkpoint_dir = 'model_checkpoints'
+    checkpoint_dir = args.model_dir
     os.makedirs(checkpoint_dir, exist_ok=True)
     pruning_names = {
         'before': 'PreTraining',
@@ -375,7 +376,7 @@ def main(args):
     }
 
     # Early stopping object
-    early_stopping = EarlyStopping(patience=5, min_delta=0.01)
+    early_stopping = EarlyStopping(patience=5, min_delta=0.01, save_path=os.path.join(target_directory, 'best_model.pth'))
 
     train_losses = []
     val_losses = []
@@ -515,7 +516,7 @@ def main(args):
         }
 
         # Early stopping
-        early_stopping(avg_val_loss)
+        early_stopping(avg_val_loss, model)
         if early_stopping.early_stop:
             if training_info['stopped_at'] is None:
                 training_info['stopped_at'] = epoch
@@ -542,7 +543,11 @@ def main(args):
         remove_pruning(model)
 
     # Test loop (after training is complete)
-    model.eval()  # Set the model to evaluation mode
+    if args.pruning_type != 'after':
+        model.load_state_dict(torch.load(os.path.join(target_directory, 'best_model.pth')))
+    else:
+        model.load_state_dict(torch.load(os.path.join(target_directory, 'post_pruned_model.pth')))
+    model.eval()
     correct_test = 0
     total_test = 0
     all_labels_test = []
@@ -588,6 +593,8 @@ def main(args):
     print(f'Test Precision: {test_precision:.4f}')
     print(f'Test Recall: {test_recall:.4f}')
     print(f'Test F1 Score: {test_f1:.4f}')
+    print(f'Total Inference Time: {total_inference_time:.6f} seconds')
+    print(f'Total Number of Batches: {num_batches}')
     print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
     print('=====================================')
 
@@ -597,6 +604,8 @@ def main(args):
         'test_precision': test_precision,
         'test_recall': test_recall,
         'test_f1': test_f1,
+        'total_inference_time': total_inference_time,
+        'num_batches': num_batches,
         'avg_inference_time_per_batch': avg_inference_time_per_batch
     }
 
