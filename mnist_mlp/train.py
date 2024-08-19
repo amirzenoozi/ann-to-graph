@@ -516,12 +516,12 @@ def main(args):
         }
 
         # Early stopping
-        early_stopping(avg_val_loss, model)
-        if early_stopping.early_stop:
-            if training_info['stopped_at'] is None:
+        if training_info['stopped_at'] is None:
+            early_stopping(avg_val_loss, model)
+            if early_stopping.early_stop:
                 training_info['stopped_at'] = epoch
                 print("Early stopping in epoch: ", epoch)
-            break
+                # break
 
     # Calculate the total training energy
     measurement = monitor.end_window("training")
