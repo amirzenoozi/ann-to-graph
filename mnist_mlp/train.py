@@ -391,7 +391,8 @@ def main(args):
     epoch_memory_allocated = []
 
     # Training loop
-    start_time = time.time()
+    total_training_time = 0
+    total_training_energy = 0
     monitor.begin_window("training")
     for epoch in range(args.epochs):
         monitor.begin_window("epoch")
@@ -427,6 +428,14 @@ def main(args):
             # Store labels and predictions for metrics calculation
             all_labels_train.extend(labels.cpu().numpy())
             all_predictions_train.extend(predicted.cpu().numpy())
+
+        # End timer for the current epoch
+        epoch_training_time = time.time() - epoch_start_time
+        total_training_time += epoch_training_time
+
+        # End energy for the current epoch
+        measurement = monitor.end_window("epoch")
+        total_training_energy += measurement.total_energy
 
         avg_train_loss = total_loss / len(train_loader)
         train_losses.append(avg_train_loss)
@@ -485,7 +494,6 @@ def main(args):
         # Calculate the peak memory allocated in the current epoch
         memory_allocated = torch.cuda.max_memory_allocated()
         epoch_memory_allocated.append(memory_allocated)
-        measurement = monitor.end_window("epoch")
 
         print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, Val Loss: {avg_val_loss:.4f}, '
               f'Train Accuracy: {train_accuracy:.2f}%, Val Accuracy: {val_accuracy:.2f}%, Energy: {measurement.total_energy}J')
@@ -511,7 +519,8 @@ def main(args):
             'train_f1': train_f1,
             'val_f1': val_f1,
             'energy': f'{measurement.total_energy}J',
-            'train_duration': f'{epoch_end_time - epoch_start_time} seconds',
+            'train_and_validation_duration': f'{epoch_end_time - epoch_start_time} seconds',
+            'epoch_training_duration': f'{epoch_training_time} seconds',
             'max_memory_allocated': f'{memory_allocated / (1024 ** 2):.2f} MB'
         }
 
@@ -521,39 +530,50 @@ def main(args):
             if early_stopping.early_stop:
                 training_info['stopped_at'] = epoch
                 print("Early stopping in epoch: ", epoch)
+
+                # Apply pruning after early stopping
+                if args.pruning_type == 'after':
+                    apply_pruning(model, args.sparsity)
+                    # Save the model checkpoint after pruning
+                    checkpoint_path = os.path.join(target_directory, f'post_pruned_model.pth')
+                    torch.save(model.state_dict(), checkpoint_path)
+
                 # break
 
     # Calculate the total training energy
     measurement = monitor.end_window("training")
-    training_info['total_energy'] = f'{measurement.total_energy} J'
-    print(f"Entire training: {measurement.time} s, {measurement.total_energy} J")
+    training_info['total_energy'] = f'{total_training_energy} J'
+    print(f"Entire Training Energy: {total_training_energy} J")
+    print(f"Entire Training and Validation Energy: {measurement.total_energy} J")
     # Calculate the total training duration
-    training_info['training_duration'] = f'{time.time() - start_time} seconds'
+    training_info['training_duration'] = f'{total_training_time} seconds'
     # Calculate the maximum memory allocated during training
     training_info['max_memory_allocated'] = f'{max(epoch_memory_allocated) / (1024 ** 2):.2f} MB'
 
-    if args.pruning_type == 'after':
-        apply_pruning(model, args.sparsity)
-        # Save the model checkpoint after pruning
-        checkpoint_path = os.path.join(target_directory, f'post_pruned_model.pth')
-        torch.save(model.state_dict(), checkpoint_path)
-
     # Remove the pruning reparametrizations to make the model explicitly sparse
-    if args.pruning_type != 'none':
+    if args.pruning_type != 'none' and training_info['stopped_at'] is None:
         remove_pruning(model)
 
     # Test loop (after training is complete)
-    if args.pruning_type != 'after':
-        model.load_state_dict(torch.load(os.path.join(target_directory, 'best_model.pth')))
+    test_model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
+    if args.pruning_type in ['none', 'manual', 'before']:
+        print("Loading the best model")
+        test_model.load_state_dict(torch.load(os.path.join(target_directory, 'best_model.pth')))
+    elif args.pruning_type == 'after':
+        print("Loading the post-pruned model")
+        test_model.load_state_dict(torch.load(os.path.join(target_directory, 'post_pruned_model.pth')))
     else:
-        model.load_state_dict(torch.load(os.path.join(target_directory, 'post_pruned_model.pth')))
-    model.eval()
+        print("Loading the last saved model")
+        test_model.load_state_dict(torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth')))
+
+    test_model.eval()
     correct_test = 0
     total_test = 0
     all_labels_test = []
     all_predictions_test = []
 
     total_inference_time = 0
+    total_inference_energy = 0
     num_batches = 0
 
     with torch.no_grad():  # No need to calculate gradients during testing
@@ -561,12 +581,15 @@ def main(args):
             inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(-1, input_size)
 
+            monitor.begin_window("inference")
             start_time = time.time()
-            outputs = model(inputs)
+            outputs = test_model(inputs)
             end_time = time.time()
+            inference_measurement = monitor.end_window("inference")
 
             batch_inference_time = end_time - start_time
             total_inference_time += batch_inference_time
+            total_inference_energy += inference_measurement.total_energy
             num_batches += 1
 
             _, predicted = torch.max(outputs.data, 1)
@@ -579,6 +602,7 @@ def main(args):
 
     # Calculate average inference time per batch
     avg_inference_time_per_batch = total_inference_time / num_batches
+    avg_inference_energy_per_batch = total_inference_energy / num_batches
 
     test_accuracy = 100 * correct_test / total_test
 
@@ -594,8 +618,11 @@ def main(args):
     print(f'Test Recall: {test_recall:.4f}')
     print(f'Test F1 Score: {test_f1:.4f}')
     print(f'Total Inference Time: {total_inference_time:.6f} seconds')
+    print(f'Total Inference Energy: {total_inference_energy:.6f} J')
     print(f'Total Number of Batches: {num_batches}')
     print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
+    print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
+    print(f'Total Training Time: {total_training_time:.6f} seconds')
     print('=====================================')
 
     # Save the test results to the training_info dictionary
@@ -605,8 +632,11 @@ def main(args):
         'test_recall': test_recall,
         'test_f1': test_f1,
         'total_inference_time': total_inference_time,
+        'total_inference_energy': total_inference_energy,
         'num_batches': num_batches,
-        'avg_inference_time_per_batch': avg_inference_time_per_batch
+        'avg_inference_time_per_batch': avg_inference_time_per_batch,
+        'avg_inference_energy_per_batch': avg_inference_energy_per_batch,
+        'total_training_time': total_training_time,
     }
 
     # Save the training plot metrics
@@ -629,3 +659,5 @@ if __name__ == '__main__':
 
     # Call the main function
     main(args)
+
+
