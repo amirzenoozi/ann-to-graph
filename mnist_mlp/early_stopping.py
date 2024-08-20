@@ -1,4 +1,14 @@
 import torch
+import torch.nn as nn
+import torch.nn.utils.prune as tprune
+
+
+def remove_pruning(model):
+    for name, module in model.named_modules():
+        if isinstance(module, nn.Linear):
+            if hasattr(module, 'weight_mask'):
+                tprune.remove(module, 'weight')
+
 
 class EarlyStopping:
     def __init__(self, patience=5, min_delta=0, save_path='best_model.pth'):
@@ -8,7 +18,6 @@ class EarlyStopping:
         self.best_loss = None
         self.early_stop = False
         self.save_path = save_path
-        self.best_model_wts = None
 
     def __call__(self, val_loss, model):
         if self.best_loss is None:
@@ -25,5 +34,5 @@ class EarlyStopping:
 
     def save_checkpoint(self, model):
         """Save the model when validation loss decreases."""
-        self.best_model_wts = model.state_dict()
-        torch.save(self.best_model_wts, self.save_path)
+        remove_pruning(model)
+        torch.save(model.state_dict(), self.save_path)
