@@ -271,6 +271,19 @@ def remove_pruning(model):
             tprune.remove(module, 'weight')
 
 
+def clean_state_dict(state_dict):
+    new_state_dict = {}
+    for key in state_dict:
+        # Replace 'weight_orig' with 'weight'
+        if 'weight_orig' in key:
+            new_key = key.replace('weight_orig', 'weight')
+            new_state_dict[new_key] = state_dict[key]
+        # Skip 'weight_mask' keys
+        elif 'weight_mask' not in key:
+            new_state_dict[key] = state_dict[key]
+    return new_state_dict
+
+
 def calculate_sparsity(epoch, total_epochs, initial_sparsity, final_sparsity, pruning_epochs):
     # Linear sparsity schedule starting after `pruning_epochs` epochs
     if epoch >= pruning_epochs:
@@ -537,7 +550,6 @@ def main(args):
                     # Save the model checkpoint after pruning
                     checkpoint_path = os.path.join(target_directory, f'post_pruned_model.pth')
                     torch.save(model.state_dict(), checkpoint_path)
-
                 # break
 
     # Calculate the total training energy
@@ -551,21 +563,30 @@ def main(args):
     training_info['max_memory_allocated'] = f'{max(epoch_memory_allocated) / (1024 ** 2):.2f} MB'
 
     # Remove the pruning reparametrizations to make the model explicitly sparse
-    if args.pruning_type != 'none' and training_info['stopped_at'] is None:
+    if args.pruning_type != 'none':
         remove_pruning(model)
 
     # Test loop (after training is complete)
     test_model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
     if args.pruning_type in ['none', 'manual', 'before']:
-        print("Loading the best model")
-        test_model.load_state_dict(torch.load(os.path.join(target_directory, 'best_model.pth')))
+        try:
+            print("Loading the best model")
+            cleaned_state_dict = torch.load(os.path.join(target_directory, 'best_model.pth'))
+        except FileNotFoundError:
+            print("Load the 'stopped_at' epoch")
+            cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{training_info["stopped_at"]}.pth'))
     elif args.pruning_type == 'after':
-        print("Loading the post-pruned model")
-        test_model.load_state_dict(torch.load(os.path.join(target_directory, 'post_pruned_model.pth')))
+        try:
+            print("Loading the post-pruned model")
+            cleaned_state_dict = torch.load(os.path.join(target_directory, 'post_pruned_model.pth'))
+        except FileNotFoundError:
+            print("Load the 'stopped_at' epoch")
+            cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{training_info["stopped_at"]}.pth'))
     else:
         print("Loading the last saved model")
-        test_model.load_state_dict(torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth')))
+        cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
 
+    test_model.load_state_dict(clean_state_dict(cleaned_state_dict))
     test_model.eval()
     correct_test = 0
     total_test = 0
