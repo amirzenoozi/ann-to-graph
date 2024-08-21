@@ -202,6 +202,9 @@ def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
                     weight_orig = module.weight_orig
                     weights = module.weight
 
+                    # Get the device of the weight tensor
+                    device = weights.device
+
                     not_pruned_indices = (weight_mask == 1).nonzero(as_tuple=True)
                     not_pruned_weights = weight_orig[not_pruned_indices]
 
@@ -212,20 +215,20 @@ def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
                     if num_to_prune > 0:
                         positive_weights = not_pruned_weights[not_pruned_weights > 0]
                         if positive_weights.numel() > 0:
-                            pos_indices = (not_pruned_weights > 0).nonzero(as_tuple=True)[0]
-                            smallest_pos_indices = pos_indices[torch.topk(positive_weights, positive_num, largest=False).indices]
+                            pos_indices = (not_pruned_weights > 0).nonzero(as_tuple=True)[0].to(device)
+                            smallest_pos_indices = pos_indices[torch.topk(positive_weights, positive_num, largest=False).indices].to(device)
                         else:
-                            smallest_pos_indices = torch.tensor([], dtype=torch.long)
+                            smallest_pos_indices = torch.tensor([], dtype=torch.long, device=device)
 
                         negative_weights = not_pruned_weights[not_pruned_weights < 0]
                         if negative_weights.numel() > 0:
-                            neg_indices = (not_pruned_weights < 0).nonzero(as_tuple=True)[0]
-                            largest_neg_indices = neg_indices[torch.topk(negative_weights, negative_num, largest=True).indices]
+                            neg_indices = (not_pruned_weights < 0).nonzero(as_tuple=True)[0].to(device)
+                            largest_neg_indices = neg_indices[torch.topk(negative_weights, negative_num, largest=True).indices].to(device)
                         else:
-                            largest_neg_indices = torch.tensor([], dtype=torch.long)
+                            largest_neg_indices = torch.tensor([], dtype=torch.long, device=device)
 
-                    random_positive_weights = torch.randn(positive_num, device=weights.device)
-                    random_negative_weights = -torch.randn(negative_num, device=weights.device)
+                    random_positive_weights = torch.randn(positive_num, device=device)
+                    random_negative_weights = -torch.randn(negative_num, device=device)
 
                     prune_indices = torch.cat((smallest_pos_indices, largest_neg_indices))
                     random_weights = torch.cat((random_positive_weights, random_negative_weights))
@@ -234,14 +237,14 @@ def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
                     col_indices = not_pruned_indices[1][prune_indices]
 
                     # Remove the smallest weights that we found
-                    weight_mask.index_put_((row_indices, col_indices), torch.zeros(num_to_prune, device=weights.device))
+                    weight_mask.index_put_((row_indices, col_indices), torch.zeros(num_to_prune, device=device))
 
                     # Generate new connections
                     zero_mask_indices = (weight_mask == 0).nonzero(as_tuple=True)
                     if len(zero_mask_indices[0]) >= num_to_prune:
                         random_zero_indices = torch.randperm(len(zero_mask_indices[0]))[:num_to_prune]
                         selected_zero_mask_indices = (zero_mask_indices[0][random_zero_indices], zero_mask_indices[1][random_zero_indices])
-                        weight_mask.index_put_(selected_zero_mask_indices, torch.ones(num_to_prune, device=weights.device))
+                        weight_mask.index_put_(selected_zero_mask_indices, torch.ones(num_to_prune, device=device))
 
 
                     # if name == 'fc3':
