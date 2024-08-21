@@ -233,11 +233,13 @@ def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
                     prune_indices = torch.cat((smallest_pos_indices, largest_neg_indices))
                     random_weights = torch.cat((random_positive_weights, random_negative_weights))
 
-                    row_indices = not_pruned_indices[0][prune_indices]
-                    col_indices = not_pruned_indices[1][prune_indices]
+                    print(f'Pruning {prune_indices.numel()} weights from {name}')
+                    if prune_indices.numel() > 0:
+                        row_indices = not_pruned_indices[0][prune_indices]
+                        col_indices = not_pruned_indices[1][prune_indices]
 
-                    # Remove the smallest weights that we found
-                    weight_mask.index_put_((row_indices, col_indices), torch.zeros(num_to_prune, device=device))
+                        # Remove the smallest weights that we found
+                        weight_mask.index_put_((row_indices, col_indices), torch.zeros_like(row_indices, device=device))
 
                     # Generate new connections
                     zero_mask_indices = (weight_mask == 0).nonzero(as_tuple=True)
