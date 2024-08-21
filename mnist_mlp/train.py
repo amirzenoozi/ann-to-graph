@@ -215,6 +215,7 @@ def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
                     if num_to_prune > 0:
                         positive_weights = not_pruned_weights[not_pruned_weights > 0]
                         if positive_weights.numel() > 0:
+                            positive_num = min(positive_num, positive_weights.numel())
                             pos_indices = (not_pruned_weights > 0).nonzero(as_tuple=True)[0].to(device)
                             smallest_pos_indices = pos_indices[torch.topk(positive_weights, positive_num, largest=False).indices].to(device)
                         else:
@@ -222,6 +223,7 @@ def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
 
                         negative_weights = not_pruned_weights[not_pruned_weights < 0]
                         if negative_weights.numel() > 0:
+                            negative_num = min(negative_num, negative_weights.numel())
                             neg_indices = (not_pruned_weights < 0).nonzero(as_tuple=True)[0].to(device)
                             largest_neg_indices = neg_indices[torch.topk(negative_weights, negative_num, largest=True).indices].to(device)
                         else:
@@ -233,6 +235,7 @@ def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
                     prune_indices = torch.cat((smallest_pos_indices, largest_neg_indices))
                     random_weights = torch.cat((random_positive_weights, random_negative_weights))
 
+                    print(f'To Prune: {num_to_prune}, Positive: {positive_num}, Negative: {negative_num}')
                     print(f'Pruning {prune_indices.numel()} weights from {name}')
                     if prune_indices.numel() > 0:
                         row_indices = not_pruned_indices[0][prune_indices]
