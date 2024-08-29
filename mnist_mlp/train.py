@@ -235,8 +235,6 @@ def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
                     prune_indices = torch.cat((smallest_pos_indices, largest_neg_indices))
                     random_weights = torch.cat((random_positive_weights, random_negative_weights))
 
-                    print(f'To Prune: {num_to_prune}, Positive: {positive_num}, Negative: {negative_num}')
-                    print(f'Pruning {prune_indices.numel()} weights from {name}')
                     if prune_indices.numel() > 0:
                         row_indices = not_pruned_indices[0][prune_indices]
                         col_indices = not_pruned_indices[1][prune_indices]
