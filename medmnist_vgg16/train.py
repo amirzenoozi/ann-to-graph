@@ -4,6 +4,7 @@ import pathlib
 import torch
 import json
 import time
+import timm
 import medmnist
 
 import torch.nn as nn
@@ -11,6 +12,8 @@ import torch.optim as optim
 import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
 
+from timm.optim import AdamW
+from timm.scheduler import CosineLRScheduler
 from medmnist import INFO
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
@@ -357,8 +360,9 @@ def main(args):
     test_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4)
 
     # Initialize the model, loss function, and optimizer
-    model = models.vgg16(pretrained=True)
-    model.classifier[6] = nn.Linear(model.classifier[6].in_features, len(info['label']))
+    # model = models.vgg16(pretrained=True)
+    # model.classifier[6] = nn.Linear(model.classifier[6].in_features, len(info['label']))
+    model = timm.create_model('vgg16', pretrained=True, num_classes=len(info['label']))
     model = model.to(device)
     monitor = ZeusMonitor()
 
@@ -367,7 +371,9 @@ def main(args):
     elif args.pruning_type == 'manual':
         apply_random_pruning(model, args.sparsity)
 
-    optimizer = optim.AdamW(model.parameters(), lr=args.learning_rate)
+    optimizer = AdamW(model.parameters(), lr=args.learning_rate)
+    scheduler = CosineLRScheduler(optimizer, t_initial=args.epochs, cycle_limit=1, t_in_epochs=True)
+
     if task == "multi-label, binary-class":
         criterion = nn.BCEWithLogitsLoss().to(device)
         prediction = nn.Sigmoid()
@@ -491,6 +497,9 @@ def main(args):
         train_recalls.append(train_recall)
         train_f1 = f1_score(all_labels_train, all_predictions_train, average='macro')
         train_f1s.append(train_f1)
+
+        # Update the learning rate
+        scheduler.step(epoch=epoch)
 
         # Validation loop
         model.eval()
