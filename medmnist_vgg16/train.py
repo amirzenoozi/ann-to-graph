@@ -193,7 +193,7 @@ def modify_pruned_weights(model, sparsity_amount):
 def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
     with torch.no_grad():
         for name, module in model.named_modules():
-            if name.startswith('classifier.') and isinstance(module, nn.Linear):
+            if not name.startswith('features.') and isinstance(module, nn.Linear):
                 if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
                     # Access weight_mask and weight_orig
                     weight_mask = module.weight_mask
@@ -252,14 +252,14 @@ def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
 
 def apply_pruning(model, amount):
     for name, module in model.named_modules():
-        if name.startswith('classifier.') and isinstance(module, nn.Linear):
+        if not name.startswith('features.') and isinstance(module, nn.Linear):
             tprune.l1_unstructured(module, name='weight', amount=amount)
 
 
 def apply_random_pruning(model, amount):
     # Apply Erdős–Rényi random graph initialization
     for name, module in model.named_modules():
-        if name.startswith('classifier.') and isinstance(module, nn.Linear):
+        if not name.startswith('features.') and isinstance(module, nn.Linear):
             tprune.random_unstructured(module, name='weight', amount=amount)
 
 
