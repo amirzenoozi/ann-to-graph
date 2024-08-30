@@ -17,6 +17,7 @@ from torch.utils.data import DataLoader, random_split
 from torchvision import datasets, transforms
 from torch.multiprocessing import freeze_support
 from model import DynamicSparseMLP
+from erdos_renyi_pruning import ErdosRenyiPruningMethod
 from early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
@@ -41,7 +42,7 @@ def parse_args():
     parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 64')
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
-    parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none'])
+    parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
 
@@ -264,6 +265,25 @@ def apply_pruning(model, amount):
             tprune.l1_unstructured(module, name='weight', amount=amount)
 
 
+def erdos_renyi_pruning(model, amount):
+    """
+    Apply Erdos-Renyi based pruning to a tensor in a module.
+
+    Args:
+        module (nn.Module): The module containing the tensor to prune.
+        p (float): The target sparsity level, a probability of pruning a given connection.
+    """
+    name = 'weight'
+    for layer_name, module in model.named_modules():
+        if isinstance(module, nn.Linear):
+            ErdosRenyiPruningMethod.apply(module, name=name, p=amount)
+
+            # Make sure the `weight` attribute exists after pruning
+            setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
+
+            return module
+
+
 def apply_random_pruning(model, amount):
     # Apply Erdős–Rényi random graph initialization
     for name, module in model.named_modules():
@@ -358,6 +378,8 @@ def main(args):
         apply_pruning(model, args.sparsity)
     elif args.pruning_type == 'manual':
         apply_random_pruning(model, args.sparsity)
+    elif args.pruning_type == 'erdos':
+        erdos_renyi_pruning(model, args.sparsity)
 
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.SGD(model.parameters(), lr=args.learning_rate)
@@ -369,6 +391,7 @@ def main(args):
         'before': 'PreTraining',
         'none': 'None',
         'manual': 'SetMethod',
+        'erdos': 'ErdosRenyi',
         'after': 'PostTraining',
     }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
@@ -420,7 +443,7 @@ def main(args):
         model.train()
 
         # Calculate current sparsity level based on schedule
-        if args.pruning_type == 'manual':
+        if args.pruning_type == 'manual' or args.pruning_type == 'erdos':
             # modify_pruned_weights(model, args.sparsity)
             modify_weights_mocanu(model, args.sparsity, 0.2)
 
@@ -549,13 +572,6 @@ def main(args):
             if early_stopping.early_stop:
                 training_info['stopped_at'] = epoch
                 print("Early stopping in epoch: ", epoch)
-
-                # Apply pruning after early stopping
-                if args.pruning_type == 'after':
-                    apply_pruning(model, args.sparsity)
-                    # Save the model checkpoint after pruning
-                    checkpoint_path = os.path.join(target_directory, f'post_pruned_model.pth')
-                    torch.save(model.state_dict(), checkpoint_path)
                 # break
 
     # Calculate the total training energy
@@ -568,13 +584,23 @@ def main(args):
     # Calculate the maximum memory allocated during training
     training_info['max_memory_allocated'] = f'{max(epoch_memory_allocated) / (1024 ** 2):.2f} MB'
 
+    if args.pruning_type == 'after':
+        # Load the best model before pruning
+        best_model_path = os.path.join(target_directory, 'best_model.pth')
+        model.load_state_dict(torch.load(best_model_path))
+        # Apply pruning
+        apply_pruning(model, args.sparsity)
+        # Save the pruned best model
+        checkpoint_path = os.path.join(target_directory, f'post_pruned_model.pth')
+        torch.save(model.state_dict(), checkpoint_path)
+
     # Remove the pruning reparametrizations to make the model explicitly sparse
     if args.pruning_type != 'none':
         remove_pruning(model)
 
     # Test loop (after training is complete)
     test_model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
-    if args.pruning_type in ['none', 'manual', 'before']:
+    if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
         try:
             print("Loading the best model")
             cleaned_state_dict = torch.load(os.path.join(target_directory, 'best_model.pth'))
