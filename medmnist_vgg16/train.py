@@ -600,8 +600,7 @@ def main(args):
         remove_pruning(model)
 
     # Test loop (after training is complete)
-    test_model = models.vgg16(pretrained=True)
-    test_model.classifier[6] = nn.Linear(test_model.classifier[6].in_features, len(info['label']))
+    test_model = timm.create_model('vgg16', pretrained=True, num_classes=len(info['label']))
     test_model = test_model.to(device)
     if args.pruning_type in ['none', 'manual', 'before']:
         try:
