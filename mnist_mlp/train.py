@@ -291,6 +291,7 @@ def apply_random_pruning(model, amount):
             tprune.random_unstructured(module, name='weight', amount=amount)
 
 
+
 def remove_pruning(model):
     for name, module in model.named_modules():
         if isinstance(module, nn.Linear):
@@ -349,6 +350,16 @@ def generate_metrics_plot(train, val, target_directory, filename, early_stopping
     plt.tight_layout()
     plt.savefig(os.path.join(target_directory, filename))
     # plt.show()
+
+
+def count_nonzero_weights(model):
+    total_params = 0
+    nonzero_params = 0
+    for name, param in model.named_parameters():
+        if 'weight' in name:
+            total_params += param.numel()
+            nonzero_params += param.nonzero().size(0)
+    return nonzero_params, total_params
 
 
 def main(args):
@@ -584,19 +595,30 @@ def main(args):
     # Calculate the maximum memory allocated during training
     training_info['max_memory_allocated'] = f'{max(epoch_memory_allocated) / (1024 ** 2):.2f} MB'
 
+    # Remove the pruning reparametrizations to make the model explicitly sparse
+    if args.pruning_type == 'manual' and args.pruning_type == 'before':
+        remove_pruning(model)
+
     if args.pruning_type == 'after':
         # Load the best model before pruning
         best_model_path = os.path.join(target_directory, 'best_model.pth')
         model.load_state_dict(torch.load(best_model_path))
+
+        # Debug: Before pruning
+        # nonzero, total = count_nonzero_weights(model)
+        # print(f'Before pruning: {nonzero}/{total} ({nonzero / total:.2%} non-zero)')
+
         # Apply pruning
         apply_pruning(model, args.sparsity)
+        remove_pruning(model)
+
+        # Debug: After pruning
+        # nonzero, total = count_nonzero_weights(model)
+        # print(f'After pruning: {nonzero}/{total} ({nonzero / total:.2%} non-zero)')
+
         # Save the pruned best model
         checkpoint_path = os.path.join(target_directory, f'post_pruned_model.pth')
         torch.save(model.state_dict(), checkpoint_path)
-
-    # Remove the pruning reparametrizations to make the model explicitly sparse
-    if args.pruning_type != 'none':
-        remove_pruning(model)
 
     # Test loop (after training is complete)
     test_model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
