@@ -596,7 +596,7 @@ def main(args):
     training_info['max_memory_allocated'] = f'{max(epoch_memory_allocated) / (1024 ** 2):.2f} MB'
 
     # Remove the pruning reparametrizations to make the model explicitly sparse
-    if args.pruning_type == 'manual' and args.pruning_type == 'before':
+    if args.pruning_type in ['manual', 'before']:
         remove_pruning(model)
 
     if args.pruning_type == 'after':
