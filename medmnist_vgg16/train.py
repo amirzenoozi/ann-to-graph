@@ -414,6 +414,7 @@ def main(args):
         'before': 'PreTraining',
         'none': 'None',
         'manual': 'SetMethod',
+        'erdos': 'ErdosRenyi',
         'after': 'PostTraining',
     }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
