@@ -21,6 +21,7 @@ from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_sc
 from torch.utils.data import DataLoader, random_split
 from torchvision import datasets, transforms, models
 from torch.multiprocessing import freeze_support
+from erdos_renyi_pruning import ErdosRenyiPruningMethod
 from early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
@@ -256,6 +257,25 @@ def apply_pruning(model, amount):
             tprune.l1_unstructured(module, name='weight', amount=amount)
 
 
+def erdos_renyi_pruning(model, amount):
+    """
+    Apply Erdos-Renyi based pruning to a tensor in a module.
+
+    Args:
+        module (nn.Module): The module containing the tensor to prune.
+        p (float): The target sparsity level, a probability of pruning a given connection.
+    """
+    name = 'weight'
+    for layer_name, module in model.named_modules():
+        if isinstance(module, nn.Linear):
+            ErdosRenyiPruningMethod.apply(module, name=name, p=amount)
+
+            # Make sure the `weight` attribute exists after pruning
+            setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
+
+            return module
+
+
 def apply_random_pruning(model, amount):
     # Apply Erdős–Rényi random graph initialization
     for name, module in model.named_modules():
@@ -323,6 +343,16 @@ def generate_metrics_plot(train, val, target_directory, filename, early_stopping
     # plt.show()
 
 
+def count_nonzero_weights(model):
+    total_params = 0
+    nonzero_params = 0
+    for name, param in model.named_parameters():
+        if 'weight' in name:
+            total_params += param.numel()
+            nonzero_params += param.nonzero().size(0)
+    return nonzero_params, total_params
+
+
 def main(args):
     # Check if GPU is available
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -364,6 +394,8 @@ def main(args):
         apply_pruning(model, args.sparsity)
     elif args.pruning_type == 'manual':
         apply_random_pruning(model, args.sparsity)
+    elif args.pruning_type == 'erdos':
+        erdos_renyi_pruning(model, args.sparsity)
 
     optimizer = AdamW(model.parameters(), lr=args.learning_rate)
     scheduler = CosineLRScheduler(optimizer, t_initial=args.epochs, cycle_limit=1, t_in_epochs=True)
@@ -589,20 +621,35 @@ def main(args):
     # Calculate the maximum memory allocated during training
     training_info['max_memory_allocated'] = f'{max(epoch_memory_allocated) / (1024 ** 2):.2f} MB'
 
+    # Remove the pruning reparametrizations to make the model explicitly sparse
+    if args.pruning_type in ['manual', 'before']:
+        remove_pruning(model)
+
     if args.pruning_type == 'after':
+        # Load the best model before pruning
+        best_model_path = os.path.join(target_directory, 'best_model.pth')
+        model.load_state_dict(torch.load(best_model_path))
+
+        # Debug: Before pruning
+        # nonzero, total = count_nonzero_weights(model)
+        # print(f'Before pruning: {nonzero}/{total} ({nonzero / total:.2%} non-zero)')
+
+        # Apply pruning
         apply_pruning(model, args.sparsity)
-        # Save the model checkpoint after pruning
+        remove_pruning(model)
+
+        # Debug: After pruning
+        # nonzero, total = count_nonzero_weights(model)
+        # print(f'After pruning: {nonzero}/{total} ({nonzero / total:.2%} non-zero)')
+
+        # Save the pruned best model
         checkpoint_path = os.path.join(target_directory, f'post_pruned_model.pth')
         torch.save(model.state_dict(), checkpoint_path)
-
-    # Remove the pruning reparametrizations to make the model explicitly sparse
-    if args.pruning_type != 'none':
-        remove_pruning(model)
 
     # Test loop (after training is complete)
     test_model = timm.create_model('vgg16', pretrained=True, num_classes=len(info['label']))
     test_model = test_model.to(device)
-    if args.pruning_type in ['none', 'manual', 'before']:
+    if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
         try:
             print("Loading the best model")
             cleaned_state_dict = torch.load(os.path.join(target_directory, 'best_model.pth'))
