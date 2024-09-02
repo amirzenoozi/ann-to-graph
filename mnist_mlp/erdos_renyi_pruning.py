@@ -25,11 +25,11 @@ class ErdosRenyiPruningMethod(prune.BasePruningMethod):
         num_elements = t.numel()
         num_pruned = int(self.p * num_elements)
 
-        # Get the absolute values of the weights
-        weights = t.abs()
+        # # Get the absolute values of the weights
+        # weights = t.abs()
 
         # Flatten the weights and default mask
-        weights_flat = weights.view(-1)
+        weights_flat = t.view(-1)
         default_mask_flat = default_mask.view(-1)
 
         # Sort weights and get the indices
