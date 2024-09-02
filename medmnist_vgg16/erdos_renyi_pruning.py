@@ -33,7 +33,7 @@ class ErdosRenyiPruningMethod(prune.BasePruningMethod):
         default_mask_flat = default_mask.view(-1)
 
         # Sort weights and get the indices
-        _, indices = torch.topk(weights_flat, num_elements - num_pruned, largest=False)
+        _, indices = torch.topk(weights_flat, num_pruned, largest=False)
 
         # Create the mask based on Erdos-Renyi probability
         mask_flat = torch.ones_like(weights_flat)

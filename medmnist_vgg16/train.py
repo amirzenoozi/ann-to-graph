@@ -266,14 +266,13 @@ def erdos_renyi_pruning(model, amount):
         p (float): The target sparsity level, a probability of pruning a given connection.
     """
     name = 'weight'
-    for layer_name, module in model.named_modules():
-        if isinstance(module, nn.Linear):
-            ErdosRenyiPruningMethod.apply(module, name=name, p=amount)
-
-            # Make sure the `weight` attribute exists after pruning
-            setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
-
-            return module
+    with torch.no_grad():
+        for layer_name, module in model.named_modules():
+            if isinstance(module, nn.Linear):
+                ErdosRenyiPruningMethod.apply(module, name=name, p=amount)
+                # Make sure the `weight` attribute exists after pruning
+                setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
+    return module
 
 
 def apply_random_pruning(model, amount):

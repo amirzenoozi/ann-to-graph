@@ -41,7 +41,7 @@ def main(args):
     checkpoint = torch.load(checkpoint_path)
 
     # Apply the masks to the original weights
-    if args.model in ['SMNIST', 'SMNISTD']:
+    if args.model in ['MNIST']:
         for key in list(checkpoint.keys()):
             if 'weight_orig' in key:
                 # Compute the sparse weights

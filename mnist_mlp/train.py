@@ -195,7 +195,6 @@ def modify_pruned_weights(model, sparsity_amount):
 def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
     with torch.no_grad():
         for name, module in model.named_modules():
-            # if name.startswith('classifier.') and isinstance(module, nn.Linear):
             if isinstance(module, nn.Linear):
                 if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
                     # Access weight_mask and weight_orig
@@ -274,14 +273,13 @@ def erdos_renyi_pruning(model, amount):
         p (float): The target sparsity level, a probability of pruning a given connection.
     """
     name = 'weight'
-    for layer_name, module in model.named_modules():
-        if isinstance(module, nn.Linear):
-            ErdosRenyiPruningMethod.apply(module, name=name, p=amount)
-
-            # Make sure the `weight` attribute exists after pruning
-            setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
-
-            return module
+    with torch.no_grad():
+        for layer_name, module in model.named_modules():
+            if isinstance(module, nn.Linear):
+                ErdosRenyiPruningMethod.apply(module, name=name, p=amount)
+                # Make sure the `weight` attribute exists after pruning
+                setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
+    return module
 
 
 def apply_random_pruning(model, amount):
@@ -289,7 +287,6 @@ def apply_random_pruning(model, amount):
     for name, module in model.named_modules():
         if isinstance(module, nn.Linear):
             tprune.random_unstructured(module, name='weight', amount=amount)
-
 
 
 def remove_pruning(model):
