@@ -286,7 +286,6 @@ def erdos_renyi_pruning(model, amount):
 def apply_random_pruning(model, amount):
     # Apply Erdős–Rényi random graph initialization
     for name, module in model.named_modules():
-        print(name)
         if isinstance(module, nn.Linear):
             tprune.random_unstructured(module, name='weight', amount=amount)
 
