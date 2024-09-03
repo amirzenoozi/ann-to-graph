@@ -18,6 +18,7 @@ from torchvision import datasets, transforms
 from torch.multiprocessing import freeze_support
 from model import DynamicSparseMLP
 from erdos_renyi_pruning import ErdosRenyiPruningMethod
+from set_mlp_model import SetMLP
 from early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
@@ -285,6 +286,7 @@ def erdos_renyi_pruning(model, amount):
 def apply_random_pruning(model, amount):
     # Apply Erdős–Rényi random graph initialization
     for name, module in model.named_modules():
+        print(name)
         if isinstance(module, nn.Linear):
             tprune.random_unstructured(module, name='weight', amount=amount)
 
@@ -379,7 +381,8 @@ def main(args):
     test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
 
     # Initialize the model, loss function, and optimizer
-    model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
+    # model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
+    model = SetMLP(input_size, output_size).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
@@ -618,7 +621,8 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
+    # test_model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
+    test_model = SetMLP(input_size, output_size).to(device)
     if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
         try:
             print("Loading the best model")

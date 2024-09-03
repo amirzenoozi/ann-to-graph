@@ -1,10 +1,13 @@
 import argparse
 import torch
 import visualizer
-from pathlib import Path
-from mnist_mlp.model import DynamicSparseMLP
+
 import matrix as mx
 import scripts as sc
+
+from pathlib import Path
+from mnist_mlp.model import DynamicSparseMLP
+from mnist_mlp.set_mlp_model import SetMLP
 from timeit import default_timer as timer
 
 
@@ -26,7 +29,7 @@ def main(args):
         input_size = 28 * 28
         hidden_size = 16
         output_size = 10
-        model = DynamicSparseMLP(input_size, hidden_size, output_size)
+        model = SetMLP(input_size, output_size)
     else:
         print('Model not found!')
         return

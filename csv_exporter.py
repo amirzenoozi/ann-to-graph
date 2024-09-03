@@ -1,11 +1,14 @@
 import argparse
 import os.path
 import torch
+
+import matrix as mx
+import scripts as sc
+
 from tqdm import tqdm
 from pathlib import Path
 from mnist_mlp.model import DynamicSparseMLP
-import matrix as mx
-import scripts as sc
+from mnist_mlp.set_mlp_model import SetMLP
 
 
 def parse_args():
@@ -25,7 +28,7 @@ def main(args):
         input_size = 28 * 28
         hidden_size = 16
         output_size = 10
-        model = DynamicSparseMLP(input_size, hidden_size, output_size)
+        model = SetMLP(input_size, output_size)
     else:
         print('Model not found!')
         return
@@ -39,7 +42,7 @@ def main(args):
         checkpoint = torch.load(Path(f'{checkpoint_parent_dir}\model_epoch_{pth_file}.pth'))
 
         # Apply the masks to the original weights
-        if args.model in ['SMNIST', 'SMNISTD']:
+        if args.model in ['MNIST']:
             for key in list(checkpoint.keys()):
                 if 'weight_orig' in key:
                     # Compute the sparse weights
