@@ -18,7 +18,6 @@ from torchvision import datasets, transforms
 from torch.multiprocessing import freeze_support
 from model import DynamicSparseMLP
 from erdos_renyi_pruning import ErdosRenyiPruningMethod
-from set_mlp_model import SetMLP
 from early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
