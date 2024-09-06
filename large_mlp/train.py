@@ -619,23 +619,26 @@ def main(args):
 
     # Test loop (after training is complete)
     test_model = SetMLP(input_size, output_size).to(device)
-    if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
-        try:
-            print("Loading the best model")
-            cleaned_state_dict = torch.load(os.path.join(target_directory, 'best_model.pth'))
-        except FileNotFoundError:
-            print("Load the 'stopped_at' epoch")
-            cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{training_info["stopped_at"]}.pth'))
-    elif args.pruning_type == 'after':
-        try:
-            print("Loading the post-pruned model")
-            cleaned_state_dict = torch.load(os.path.join(target_directory, 'post_pruned_model.pth'))
-        except FileNotFoundError:
-            print("Load the 'stopped_at' epoch")
-            cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{training_info["stopped_at"]}.pth'))
-    else:
-        print("Loading the last saved model")
-        cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
+    # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
+    #     try:
+    #         print("Loading the best model")
+    #         cleaned_state_dict = torch.load(os.path.join(target_directory, 'best_model.pth'))
+    #     except FileNotFoundError:
+    #         print("Load the 'stopped_at' epoch")
+    #         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{training_info["stopped_at"]}.pth'))
+    # elif args.pruning_type == 'after':
+    #     try:
+    #         print("Loading the post-pruned model")
+    #         cleaned_state_dict = torch.load(os.path.join(target_directory, 'post_pruned_model.pth'))
+    #     except FileNotFoundError:
+    #         print("Load the 'stopped_at' epoch")
+    #         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{training_info["stopped_at"]}.pth'))
+    # else:
+    #     print("Loading the last saved model")
+    #     cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
+
+    print("Loading the last saved model")
+    cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
 
     test_model.load_state_dict(clean_state_dict(cleaned_state_dict))
     test_model.eval()
