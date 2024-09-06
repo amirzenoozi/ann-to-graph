@@ -352,10 +352,11 @@ def generate_metrics_plot(train, val, target_directory, filename, early_stopping
 def count_nonzero_weights(model):
     total_params = 0
     nonzero_params = 0
-    for name, param in model.named_parameters():
-        if 'weight' in name:
-            total_params += param.numel()
-            nonzero_params += param.nonzero().size(0)
+    for name, module in model.named_modules():
+        if isinstance(module, nn.Linear):
+            if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
+                nonzero_params += torch.sum(module.weight_mask == 0).item()
+                total_params += module.weight_mask.numel()
     return nonzero_params, total_params
 
 
@@ -389,6 +390,11 @@ def main(args):
         apply_random_pruning(model, args.sparsity)
     elif args.pruning_type == 'erdos':
         erdos_renyi_pruning(model, args.sparsity)
+
+    # debug: Number of non-zero weights before training
+    # nonzero, total = count_nonzero_weights(model)
+    # print(f'Before training: {nonzero}/{total} ({nonzero / total:.2%} non-zero)')
+    # return False
 
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.SGD(model.parameters(), lr=args.learning_rate)

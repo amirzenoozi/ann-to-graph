@@ -48,7 +48,7 @@ class ErdosRenyiPruningMethod(prune.BasePruningMethod):
         epsilon = prune_percent * (noRows * noCols) / (noRows + noCols)
 
         # Calculate the probability for each connection to remain
-        prob = 1 - (epsilon * (noRows + noCols)) / (noRows * noCols)
+        prob = (epsilon * (noRows + noCols)) / (noRows * noCols)
 
         # Generate random values and apply the probability to generate the mask
         mask_weights = torch.rand(noRows, noCols)
