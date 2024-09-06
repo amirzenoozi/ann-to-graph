@@ -433,7 +433,7 @@ def main(args):
     }
 
     # Early stopping object
-    early_stopping = EarlyStopping(patience=5, min_delta=0.01, save_path=os.path.join(target_directory, 'best_model.pth'))
+    early_stopping = EarlyStopping(patience=10, min_delta=0, save_path=os.path.join(target_directory, 'best_model.pth'))
 
     train_losses = []
     val_losses = []
@@ -582,12 +582,11 @@ def main(args):
         }
 
         # Early stopping
-        if training_info['stopped_at'] is None:
+        if training_info['stopped_at'] is None and epoch > 10:
             early_stopping(avg_val_loss, model)
             if early_stopping.early_stop:
                 training_info['stopped_at'] = epoch
                 print("Early stopping in epoch: ", epoch)
-                # break
 
     # Calculate the total training energy
     measurement = monitor.end_window("training")
