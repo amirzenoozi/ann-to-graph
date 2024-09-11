@@ -41,10 +41,14 @@ def remove_pruning(model):
 def clean_state_dict(state_dict):
     new_state_dict = {}
     for key in state_dict:
-        # Replace 'weight_orig' with 'weight'
+        # If we encounter 'weight_orig', apply the mask
         if 'weight_orig' in key:
-            new_key = key.replace('weight_orig', 'weight')
-            new_state_dict[new_key] = state_dict[key]
+            mask_key = key.replace('weight_orig', 'weight_mask')
+            if mask_key in state_dict:
+                # Apply the mask to the original weights
+                pruned_weight = state_dict[key] * state_dict[mask_key]
+                new_key = key.replace('weight_orig', 'weight')
+                new_state_dict[new_key] = pruned_weight
         # Skip 'weight_mask' keys
         elif 'weight_mask' not in key:
             new_state_dict[key] = state_dict[key]
@@ -76,7 +80,7 @@ def main(args):
     state_dict = torch.load(args.model_path)
     model.load_state_dict(clean_state_dict(state_dict))
 
-    remove_pruning(model)
+    # remove_pruning(model)
 
     model.eval()
     correct_test = 0
