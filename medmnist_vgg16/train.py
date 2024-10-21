@@ -27,9 +27,6 @@ from early_stopping import EarlyStopping
 # Set random seed for reproducibility
 torch.manual_seed(42)
 
-# Hyperparameters
-input_size = 28 * 28
-
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
 
@@ -37,8 +34,8 @@ def parse_args():
     desc = "Train a model to classify images of dogs and cats"
     parser = argparse.ArgumentParser(description=desc)
     parser.add_argument('-E', '--epochs', type=int, default=10, help='Number of epochs to train the model: Default is 10')
-    parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 64')
-    parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
+    parser.add_argument('-B', '--batch_size', type=int, default=64, help='Batch size for training: Default is 64')
+    parser.add_argument('-L', '--learning_rate', type=float, default=0.0001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
@@ -380,14 +377,14 @@ def main(args):
     # Create the dataloaders
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=4)
     val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4)
-    test_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4)
+    test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4)
 
     # Initialize the model, loss function, and optimizer
     # model = models.vgg16(pretrained=True)
     # model.classifier[6] = nn.Linear(model.classifier[6].in_features, len(info['label']))
     model = timm.create_model('vgg16', pretrained=True, num_classes=len(info['label']))
     model = model.to(device)
-    monitor = ZeusMonitor()
+    monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
         apply_pruning(model, args.sparsity)
@@ -437,7 +434,7 @@ def main(args):
     }
 
     # Early stopping object
-    early_stopping = EarlyStopping(patience=5, min_delta=0.01, save_path=os.path.join(target_directory, 'best_model.pth'))
+    early_stopping = EarlyStopping(patience=10, min_delta=0, save_path=os.path.join(target_directory, 'best_model.pth'))
 
     train_losses = []
     val_losses = []
@@ -604,7 +601,7 @@ def main(args):
         }
 
         # Early stopping
-        if training_info['stopped_at'] is None:
+        if training_info['stopped_at'] is None and epoch > 10:
             early_stopping(avg_val_loss, model)
             if early_stopping.early_stop:
                 training_info['stopped_at'] = epoch
@@ -649,25 +646,26 @@ def main(args):
     # Test loop (after training is complete)
     test_model = timm.create_model('vgg16', pretrained=True, num_classes=len(info['label']))
     test_model = test_model.to(device)
-    if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
-        try:
-            print("Loading the best model")
-            cleaned_state_dict = torch.load(os.path.join(target_directory, 'best_model.pth'))
-        except FileNotFoundError:
-            print("Load the 'stopped_at' epoch")
-            cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{training_info["stopped_at"]}.pth'))
-    elif args.pruning_type == 'after':
+    # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
+    #     try:
+    #         print("Loading the best model")
+    #         cleaned_state_dict = torch.load(os.path.join(target_directory, 'best_model.pth'))
+    #     except FileNotFoundError:
+    #         print("Load the 'stopped_at' epoch")
+    #         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{training_info["stopped_at"]}.pth'))
+    if args.pruning_type == 'after':
         try:
             print("Loading the post-pruned model")
             cleaned_state_dict = torch.load(os.path.join(target_directory, 'post_pruned_model.pth'))
         except FileNotFoundError:
             print("Load the 'stopped_at' epoch")
-            cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{training_info["stopped_at"]}.pth'))
+            # cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{training_info["stopped_at"]}.pth'))
     else:
         print("Loading the last saved model")
         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
 
     test_model.load_state_dict(clean_state_dict(cleaned_state_dict))
+    torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     test_model.eval()
     correct_test = 0
     total_test = 0
