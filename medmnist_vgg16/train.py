@@ -41,6 +41,7 @@ def parse_args():
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-K', '--dataset', type=str, default='bloodmnist', help='Choose DataSet Name From MedMNIST Dataset', choices=['bloodmnist', 'breastmnist', 'chestmnist', 'dermamnist', 'octmnist', 'organamnist', 'organcmnist', 'organsmnist', 'pathmnist', 'pneumoniamnist', 'retinamnist', 'tissuemnist'])
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
+    parser.add_argument('-A', '--arch', type=str, default='vgg16', help='Model architecture used for training: Default is vgg16')
 
     return parser.parse_args()
 
@@ -382,7 +383,7 @@ def main(args):
     # Initialize the model, loss function, and optimizer
     # model = models.vgg16(pretrained=True)
     # model.classifier[6] = nn.Linear(model.classifier[6].in_features, len(info['label']))
-    model = timm.create_model('vgg16', pretrained=True, num_classes=len(info['label']))
+    model = timm.create_model(args.arch, pretrained=True, num_classes=len(info['label']))
     model = model.to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
@@ -414,11 +415,12 @@ def main(args):
         'after': 'PostTraining',
     }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-    target_folder_name = f'Dataset-{args.dataset}__Sparsity-{int(args.sparsity * 100)}__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
+    target_folder_name = f'Dataset-{args.dataset}__Model-{args.arch}__Sparsity-{int(args.sparsity * 100)}__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
     target_directory = os.path.join(checkpoint_dir, target_folder_name)
 
     # Training information
     training_info = {
+        'model_architecture': args.arch,
         'total_epochs': args.epochs,
         'batch_size': args.batch_size,
         'learning_rate': args.learning_rate,
@@ -644,7 +646,7 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = timm.create_model('vgg16', pretrained=True, num_classes=len(info['label']))
+    test_model = timm.create_model(args.arch, pretrained=True, num_classes=len(info['label']))
     test_model = test_model.to(device)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
     #     try:
