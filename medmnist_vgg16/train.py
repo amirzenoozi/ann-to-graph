@@ -43,11 +43,12 @@ def parse_args():
     parser.add_argument('-K', '--dataset', type=str, default='bloodmnist', help='Choose DataSet Name From MedMNIST Dataset', choices=['bloodmnist', 'breastmnist', 'chestmnist', 'dermamnist', 'octmnist', 'organamnist', 'organcmnist', 'organsmnist', 'pathmnist', 'pneumoniamnist', 'retinamnist', 'tissuemnist'])
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-A', '--arch', type=str, default='vgg16', help='Model architecture used for training: Default is vgg16')
+    parser.add_argument('-T', '--layer_type', type=str, default='conv', help='Type of layer to prune', choices=['fc', 'both'])
 
     return parser.parse_args()
 
 
-def modify_weights_mocanu(model, prune_percentage=0.2):
+def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
     with torch.no_grad():
         for name, module in model.named_modules():
             if not name.startswith('features.') and isinstance(module, nn.Linear):
@@ -112,7 +113,7 @@ def modify_weights_mocanu(model, prune_percentage=0.2):
                     #     print(weight_orig)
                     #     print(row_indices, col_indices)
 
-            if name.startswith('features.') and isinstance(module, nn.Conv2d):
+            if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
                 if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
                     print("Pruning The Conv2D...")
                     # Access weight_mask and weight_orig
@@ -181,14 +182,14 @@ def modify_weights_mocanu(model, prune_percentage=0.2):
                     module.weight.data[selected_zero_mask_indices, :, :, :] = random_filters.view(-1,*weights.shape[1:])
 
 
-def apply_pruning(model, amount):
+def apply_pruning(model, amount, layer_type='fc'):
     for name, module in model.named_modules():
         # Prune fully connected layers (nn.Linear)
         if not name.startswith('features.') and isinstance(module, nn.Linear):
             tprune.l1_unstructured(module, name='weight', amount=amount)
 
         # Prune convolutional layers (nn.Conv2d)
-        if name.startswith('features.') and isinstance(module, nn.Conv2d):
+        if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
             # Get the weight tensor and convert it to a NumPy array
             weight = module.weight.data.cpu().numpy()
 
@@ -222,7 +223,7 @@ def apply_pruning(model, amount):
             # tprune.ln_structured(module, name='weight', amount=0.2, n=1, dim=0)
 
 
-def erdos_renyi_pruning(model, amount):
+def erdos_renyi_pruning(model, amount, layer_type='fc'):
     """
     Apply Erdos-Renyi based pruning to a tensor in a module.
 
@@ -240,20 +241,20 @@ def erdos_renyi_pruning(model, amount):
                 setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
 
             # Apply Erdos-Renyi pruning for Conv2D layers
-            if isinstance(module, nn.Conv2d):
+            if isinstance(module, nn.Conv2d) and layer_type == 'both':
                 ErdosRenyiPruningMethod.apply(module, name=name, p=amount)
                 # Make sure the `weight` attribute exists after pruning
                 setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
     return module
 
 
-def apply_random_pruning(model, amount):
+def apply_random_pruning(model, amount, layer_type='fc'):
     # Apply Erdős–Rényi random graph initialization
     for name, module in model.named_modules():
         if not name.startswith('features.') and isinstance(module, nn.Linear):
             tprune.random_unstructured(module, name='weight', amount=amount)
 
-        if name.startswith('features.') and isinstance(module, nn.Conv2d):
+        if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
             # Get the weights of the Conv2D layer
             weight = module.weight.data.cpu().numpy()
 
@@ -378,11 +379,14 @@ def main(args):
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
-        apply_pruning(model, args.sparsity)
+        apply_pruning(model, args.sparsity, args.layer_type)
     elif args.pruning_type == 'manual':
-        apply_random_pruning(model, args.sparsity)
+        apply_random_pruning(model, args.sparsity, args.layer_type)
     elif args.pruning_type == 'erdos':
         erdos_renyi_pruning(model, args.sparsity)
+        erdos_renyi_pruning(model, args.sparsity, args.layer_type)
+
+
 
     optimizer = AdamW(model.parameters(), lr=args.learning_rate)
     scheduler = CosineLRScheduler(optimizer, t_initial=args.epochs, cycle_limit=1, t_in_epochs=True)
@@ -452,7 +456,7 @@ def main(args):
 
         # Calculate current sparsity level based on schedule
         if args.pruning_type == 'manual' or args.pruning_type == 'erdos':
-            modify_weights_mocanu(model, args.sparsity, 0.2)
+            modify_weights_mocanu(model, 0.2, args.layer_type)
 
         total_loss = 0
         correct_train = 0
