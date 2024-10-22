@@ -200,7 +200,7 @@ def apply_pruning(model, amount, layer_type='fc'):
 
             # Determine the number of filters to prune (20% of total filters)
             num_filters = weight.shape[0]
-            num_filters_to_prune = int(0.2 * num_filters)
+            num_filters_to_prune = int(amount * num_filters)
 
             # Identify the filters with the smallest L1 norms
             filters_to_prune = torch.argsort(filter_l1_norms)[:num_filters_to_prune]
