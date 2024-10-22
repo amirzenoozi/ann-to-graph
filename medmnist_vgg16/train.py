@@ -383,7 +383,6 @@ def main(args):
     elif args.pruning_type == 'manual':
         apply_random_pruning(model, args.sparsity, args.layer_type)
     elif args.pruning_type == 'erdos':
-        erdos_renyi_pruning(model, args.sparsity)
         erdos_renyi_pruning(model, args.sparsity, args.layer_type)
 
 
