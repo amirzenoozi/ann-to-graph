@@ -22,7 +22,11 @@ class ErdosRenyiPruningMethod(prune.BasePruningMethod):
             mask (Tensor): The mask to be applied, which has the same size as `t`.
         """
         # Get the shape of the weight tensor
-        noRows, noCols = t.shape
+        if len(t.shape) == 2:  # Linear Layer (Fully connected)
+            noRows, noCols = t.shape
+        elif len(t.shape) == 4:  # Conv2D Layer (Convolutional)
+            noRows = t.shape[0]  # Out_channels
+            noCols = t.shape[1] * t.shape[2] * t.shape[3]  # In_channels * Kernel Height * Kernel Width
 
         # Generate a probability mask based on the Erdos-Renyi algorithm
         mask_flat = self.createWeightsMask(self.prune_percent, noRows, noCols)
