@@ -11,7 +11,6 @@ import torch.nn as nn
 import torch.optim as optim
 import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
-import numpy as np
 
 from timm.optim import AdamW
 from timm.scheduler import CosineLRScheduler
@@ -61,7 +60,7 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     # Get the device of the weight tensor
                     device = weights.device
 
-                    not_pruned_indices = (weight_mask == 1).nonzero(as_tuple=True)
+                    not_pruned_indices = (weight_mask.sum(dim=(1, 2, 3)) > 0).nonzero(as_tuple=True)[0]
                     not_pruned_weights = weight_orig[not_pruned_indices]
 
                     num_to_prune = int(not_pruned_weights.numel() * prune_percentage)
@@ -190,27 +189,30 @@ def apply_pruning(model, amount, layer_type='fc'):
 
         # Prune convolutional layers (nn.Conv2d)
         if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
+            # Ensure weights are on the same device as the model
+            device = module.weight.device
+
             # Get the weight tensor and convert it to a NumPy array
-            weight = module.weight.data.cpu().numpy()
+            weight = module.weight.data.to(device)
 
             # Calculate the L1 norm of each filter
-            filter_l1_norms = np.sum(np.abs(weight), axis=(1, 2, 3))
+            filter_l1_norms = torch.sum(torch.abs(weight), axis=(1, 2, 3))
 
             # Determine the number of filters to prune (20% of total filters)
             num_filters = weight.shape[0]
             num_filters_to_prune = int(0.2 * num_filters)
 
             # Identify the filters with the smallest L1 norms
-            filters_to_prune = np.argsort(filter_l1_norms)[:num_filters_to_prune]
+            filters_to_prune = torch.argsort(filter_l1_norms)[:num_filters_to_prune]
 
             # Create a mask with ones and set the identified filters to zero
-            weight_mask = np.ones_like(weight)
+            weight_mask = torch.ones_like(weight, device=device)
             for filter_idx in filters_to_prune:
                 weight_mask[filter_idx, :, :, :] = 0.0
 
             # Convert the mask and original weights back to PyTorch tensors
-            weight_mask_tensor = torch.Tensor(weight_mask)
-            weight_orig_tensor = torch.Tensor(weight)
+            weight_mask_tensor = weight_mask.to(device)
+            weight_orig_tensor = weight.to(device)
 
             # Register the mask and original weights in the module
             module.register_buffer('weight_mask', weight_mask_tensor)
@@ -255,28 +257,44 @@ def apply_random_pruning(model, amount, layer_type='fc'):
             tprune.random_unstructured(module, name='weight', amount=amount)
 
         if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
-            # Get the weights of the Conv2D layer
-            weight = module.weight.data.cpu().numpy()
+            # Ensure weights are on the same device as the model
+            device = module.weight.device
 
-            # Calculate the L1 norm of each filter (across all input channels and spatial dimensions)
-            filter_l1_norms = np.sum(np.abs(weight), axis=(1, 2, 3))
+            # Get the weight tensor and ensure it is on the correct device
+            weight = module.weight.data.to(device)
 
-            # Sort filters based on their L1 norm (ascending order)
-            sorted_indices = np.argsort(filter_l1_norms)
+            # Determine the number of weights (unstructured) to prune
+            num_weights = weight.numel()  # Total number of weights in the Conv2D layer
+            num_weights_to_prune = int(amount * num_weights)
 
-            # Determine how many filters to prune
-            num_filters = weight.shape[0]
-            num_filters_to_prune = int(amount * num_filters)
+            # Create weight_mask and weight_orig if they don't exist
+            if not hasattr(module, 'weight_mask') or not hasattr(module, 'weight_orig'):
+                # Store the original weights and create a mask
+                weight_orig_tensor = module.weight.data.clone().to(device)
+                weight_mask_tensor = torch.ones_like(weight_orig_tensor, device=device)
 
-            # Randomly select from the least important filters based on L1 norm
-            prune_indices = np.random.choice(sorted_indices[:num_filters_to_prune * 2], num_filters_to_prune, replace=False)
+                # Register them in the module
+                module.register_parameter('weight_orig', nn.Parameter(weight_orig_tensor))
+                module.register_buffer('weight_mask', weight_mask_tensor)
 
-            # Apply pruning (zero out the selected filters)
-            for filter_idx in prune_indices:
-                weight[filter_idx, :, :, :] = 0.0  # Set selected filter weights to zero
+            # Use the original weights and mask for pruning
+            weight_orig = module.weight_orig
+            weight_mask = module.weight_mask
 
-            # Reassign the pruned weights back to the module
-            module.weight.data = torch.Tensor(weight)
+            # Flatten the weights to randomly select weights for pruning
+            flat_weight_mask = weight_mask.view(-1)
+
+            # Randomly select indices to prune from the entire weight tensor
+            prune_indices = torch.randperm(flat_weight_mask.numel(), device=device)[:num_weights_to_prune]
+
+            # Set selected indices in the mask to zero (prune these weights)
+            flat_weight_mask[prune_indices] = 0.0
+
+            # Reshape the mask back to the original shape
+            weight_mask = flat_weight_mask.view_as(weight_orig)
+
+            # Apply the mask to the original weights
+            module.weight.data = weight_orig * weight_mask
 
 
 def remove_pruning(model):
