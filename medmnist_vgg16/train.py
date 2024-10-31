@@ -497,6 +497,10 @@ def main(args):
             # Run the forward pass
             outputs = model(inputs)
 
+            # Apply sigmoid for multi-label binary-class tasks
+            if task == 'multi-label, binary-class':
+                outputs = torch.sigmoid(outputs)
+
             # Compute the loss and perform backpropagation
             loss = criterion(outputs, labels)
             total_loss += loss.item()
@@ -506,9 +510,17 @@ def main(args):
             optimizer.step()
             optimizer.zero_grad()
 
-            _, predicted = torch.max(outputs.data, 1)
-            total_train += labels.size(0)
-            correct_train += (predicted == labels).sum().item()
+            if task == 'multi-label, binary-class':
+                # Threshold outputs to get binary predictions (1 if >= 0.5, else 0)
+                predicted = (outputs >= 0.5).float()
+
+                # Calculate accuracy by comparing predictions to labels
+                total_train += labels.numel()  # Count all elements
+                correct_train += (predicted == labels).sum().item()
+            else:
+                _, predicted = torch.max(outputs.data, 1)
+                total_train += labels.size(0)
+                correct_train += (predicted == labels).sum().item()
 
             # Store labels and predictions for metrics calculation
             all_labels_train.extend(labels.cpu().numpy())
@@ -557,13 +569,26 @@ def main(args):
 
             # Run the forward pass
             outputs = model(inputs)
+
+            # Apply sigmoid for multi-label binary-class tasks
+            if task == 'multi-label, binary-class':
+                outputs = torch.sigmoid(outputs)
+
             # Compute the loss and perform backpropagation
             loss = criterion(outputs, labels)
             val_loss += loss.item()
 
-            _, predicted = torch.max(outputs.data, 1)
-            total_val += labels.size(0)
-            correct_val += (predicted == labels).sum().item()
+            if task == 'multi-label, binary-class':
+                # Threshold outputs to get binary predictions (1 if >= 0.5, else 0)
+                predicted = (outputs >= 0.5).float()
+
+                # Calculate accuracy by comparing predictions to labels
+                total_val += labels.numel()
+                correct_val += (predicted == labels).sum().item()
+            else:
+                _, predicted = torch.max(outputs.data, 1)
+                total_val += labels.size(0)
+                correct_val += (predicted == labels).sum().item()
 
             # Store labels and predictions for metrics calculation
             all_labels_val.extend(labels.cpu().numpy())
@@ -711,7 +736,12 @@ def main(args):
             
             start_time = time.time()
             outputs = test_model(inputs)
+            # Apply sigmoid for multi-label binary-class tasks
+            if task == 'multi-label, binary-class':
+                outputs = torch.sigmoid(outputs)
+
             end_time = time.time()
+
             if device != 'cpu':
                 inference_measurement = monitor.end_window("inference")
 
@@ -723,9 +753,15 @@ def main(args):
 
             num_batches += 1
 
-            _, predicted = torch.max(outputs.data, 1)
-            total_test += labels.size(0)
-            correct_test += (predicted == labels).sum().item()
+            if task == 'multi-label, binary-class':
+                # Threshold outputs to get binary predictions (1 if >= 0.5, else 0)
+                predicted = (outputs >= 0.5).float()
+                total_test += labels.numel()
+                correct_test += (predicted == labels).sum().item()
+            else:
+                _, predicted = torch.max(outputs.data, 1)
+                total_test += labels.size(0)
+                correct_test += (predicted == labels).sum().item()
 
             # Store labels and predictions for metrics calculation
             all_labels_test.extend(labels.cpu().numpy())
