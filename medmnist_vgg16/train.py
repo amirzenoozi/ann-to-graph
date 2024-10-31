@@ -60,7 +60,8 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     # Get the device of the weight tensor
                     device = weights.device
 
-                    not_pruned_indices = (weight_mask.sum(dim=(1, 2, 3)) > 0).nonzero(as_tuple=True)[0]
+                    dims = tuple(range(1, weight_mask.dim()))
+                    not_pruned_indices = (weight_mask.sum(dim=dims) > 0).nonzero(as_tuple=True)[0]
                     not_pruned_weights = weight_orig[not_pruned_indices]
 
                     num_to_prune = int(not_pruned_weights.numel() * prune_percentage)
@@ -122,13 +123,13 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
 
                     # Get the device of the weight tensor
                     device = weights.device
+                    dims = tuple(range(1, weight_mask.dim()))
 
                     # Filters are pruned at the level of entire output channels (filters)
-                    filter_l1_norms = torch.sum(torch.abs(weight_orig), dim=(1, 2, 3))
+                    filter_l1_norms = torch.sum(torch.abs(weight_orig), dim=dims)
 
                     # Indices of not pruned filters
-                    not_pruned_indices = \
-                    (weight_mask.sum(dim=(1, 2, 3)) == weight_mask[0, 0, 0]).nonzero(as_tuple=True)[0]
+                    not_pruned_indices = (weight_mask.sum(dim=dims) == weight_mask[0, 0, 0]).nonzero(as_tuple=True)[0]
                     not_pruned_filters = filter_l1_norms[not_pruned_indices]
 
                     # Calculate number of filters to prune
@@ -169,7 +170,7 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                         weight_mask[filter_indices, :, :, :] = 0.0
 
                     # Generate new connections (reactivate previously pruned filters)
-                    zero_mask_indices = (weight_mask.sum(dim=(1, 2, 3)) == 0).nonzero(as_tuple=True)[0]
+                    zero_mask_indices = (weight_mask.sum(dim=dims) == 0).nonzero(as_tuple=True)[0]
                     if len(zero_mask_indices) >= num_to_prune:
                         random_zero_indices = torch.randperm(len(zero_mask_indices))[:num_to_prune]
                         selected_zero_mask_indices = zero_mask_indices[random_zero_indices]
