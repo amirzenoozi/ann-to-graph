@@ -381,9 +381,9 @@ def main(args):
     ])
 
     # Create the datasets
-    train_dataset = DataClass(split='train', transform=data_transform, download=False, as_rgb=True, size=28, root=args.data_dir)
-    val_dataset = DataClass(split='val', transform=data_transform, download=False, as_rgb=True, size=28, root=args.data_dir)
-    test_dataset = DataClass(split='test', transform=data_transform, download=False, as_rgb=True, size=28, root=args.data_dir)
+    train_dataset = DataClass(split='train', transform=data_transform, download=True, as_rgb=True, size=28, root=args.data_dir)
+    val_dataset = DataClass(split='val', transform=data_transform, download=True, as_rgb=True, size=28, root=args.data_dir)
+    test_dataset = DataClass(split='test', transform=data_transform, download=True, as_rgb=True, size=28, root=args.data_dir)
 
     # Create the dataloaders
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=4)
