@@ -395,7 +395,8 @@ def main(args):
     # model.classifier[6] = nn.Linear(model.classifier[6].in_features, len(info['label']))
     model = timm.create_model(args.arch, pretrained=True, num_classes=len(info['label']))
     model = model.to(device)
-    monitor = ZeusMonitor(gpu_indices=[0])
+    if device != 'cpu':
+        monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
         apply_pruning(model, args.sparsity, args.layer_type)
@@ -465,9 +466,13 @@ def main(args):
     # Training loop
     total_training_time = 0
     total_training_energy = 0
-    monitor.begin_window("training")
+    if device != 'cpu':
+        monitor.begin_window("training")
+
     for epoch in range(args.epochs):
-        monitor.begin_window("epoch")
+        if device != 'cpu':
+            monitor.begin_window("epoch")
+
         torch.cuda.reset_peak_memory_stats()
         epoch_start_time = time.time()
         model.train()
@@ -492,6 +497,10 @@ def main(args):
             # Run the forward pass
             outputs = model(inputs)
 
+            # Apply sigmoid for multi-label binary-class tasks
+            if task == 'multi-label, binary-class':
+                outputs = torch.sigmoid(outputs)
+
             # Compute the loss and perform backpropagation
             loss = criterion(outputs, labels)
             total_loss += loss.item()
@@ -501,9 +510,17 @@ def main(args):
             optimizer.step()
             optimizer.zero_grad()
 
-            _, predicted = torch.max(outputs.data, 1)
-            total_train += labels.size(0)
-            correct_train += (predicted == labels).sum().item()
+            if task == 'multi-label, binary-class':
+                # Threshold outputs to get binary predictions (1 if >= 0.5, else 0)
+                predicted = (outputs >= 0.5).float()
+
+                # Calculate accuracy by comparing predictions to labels
+                total_train += labels.numel()  # Count all elements
+                correct_train += (predicted == labels).sum().item()
+            else:
+                _, predicted = torch.max(outputs.data, 1)
+                total_train += labels.size(0)
+                correct_train += (predicted == labels).sum().item()
 
             # Store labels and predictions for metrics calculation
             all_labels_train.extend(labels.cpu().numpy())
@@ -514,8 +531,9 @@ def main(args):
         total_training_time += epoch_training_time
 
         # End energy for the current epoch
-        measurement = monitor.end_window("epoch")
-        total_training_energy += measurement.total_energy
+        if device != 'cpu':
+            measurement = monitor.end_window("epoch")
+            total_training_energy += measurement.total_energy
 
         avg_train_loss = total_loss / len(train_loader)
         train_losses.append(avg_train_loss)
@@ -551,13 +569,26 @@ def main(args):
 
             # Run the forward pass
             outputs = model(inputs)
+
+            # Apply sigmoid for multi-label binary-class tasks
+            if task == 'multi-label, binary-class':
+                outputs = torch.sigmoid(outputs)
+
             # Compute the loss and perform backpropagation
             loss = criterion(outputs, labels)
             val_loss += loss.item()
 
-            _, predicted = torch.max(outputs.data, 1)
-            total_val += labels.size(0)
-            correct_val += (predicted == labels).sum().item()
+            if task == 'multi-label, binary-class':
+                # Threshold outputs to get binary predictions (1 if >= 0.5, else 0)
+                predicted = (outputs >= 0.5).float()
+
+                # Calculate accuracy by comparing predictions to labels
+                total_val += labels.numel()
+                correct_val += (predicted == labels).sum().item()
+            else:
+                _, predicted = torch.max(outputs.data, 1)
+                total_val += labels.size(0)
+                correct_val += (predicted == labels).sum().item()
 
             # Store labels and predictions for metrics calculation
             all_labels_val.extend(labels.cpu().numpy())
@@ -607,7 +638,7 @@ def main(args):
             'val_recall': val_recall,
             'train_f1': train_f1,
             'val_f1': val_f1,
-            'energy': f'{measurement.total_energy}J',
+            'energy': f'{measurement.total_energy or 0}J',
             'train_and_validation_duration': f'{epoch_end_time - epoch_start_time} seconds',
             'epoch_training_duration': f'{epoch_training_time} seconds',
             'max_memory_allocated': f'{memory_allocated / (1024 ** 2):.2f} MB'
@@ -622,10 +653,13 @@ def main(args):
                 # break
 
     # Calculate the total training energy
-    measurement = monitor.end_window("training")
+    if device != 'cpu':
+        measurement = monitor.end_window("training")
     training_info['total_energy'] = f'{total_training_energy} J'
     print(f"Entire Training Energy: {total_training_energy} J")
-    print(f"Entire Training and Validation Energy: {measurement.total_energy} J")
+
+    if device != 'cpu':
+        print(f"Entire Training and Validation Energy: {measurement.total_energy} J")
     # Calculate the total training duration
     training_info['training_duration'] = f'{total_training_time} seconds'
     # Calculate the maximum memory allocated during training
@@ -696,21 +730,38 @@ def main(args):
                 labels = labels.to(torch.float32).to(device)
             else:
                 labels = torch.squeeze(labels, 1).long().to(device)
-
-            monitor.begin_window("inference")
+            
+            if device != 'cpu':
+                monitor.begin_window("inference")
+            
             start_time = time.time()
             outputs = test_model(inputs)
+            # Apply sigmoid for multi-label binary-class tasks
+            if task == 'multi-label, binary-class':
+                outputs = torch.sigmoid(outputs)
+
             end_time = time.time()
-            inference_measurement = monitor.end_window("inference")
+
+            if device != 'cpu':
+                inference_measurement = monitor.end_window("inference")
 
             batch_inference_time = end_time - start_time
             total_inference_time += batch_inference_time
-            total_inference_energy += inference_measurement.total_energy
+
+            if device != 'cpu':
+                total_inference_energy += inference_measurement.total_energy
+
             num_batches += 1
 
-            _, predicted = torch.max(outputs.data, 1)
-            total_test += labels.size(0)
-            correct_test += (predicted == labels).sum().item()
+            if task == 'multi-label, binary-class':
+                # Threshold outputs to get binary predictions (1 if >= 0.5, else 0)
+                predicted = (outputs >= 0.5).float()
+                total_test += labels.numel()
+                correct_test += (predicted == labels).sum().item()
+            else:
+                _, predicted = torch.max(outputs.data, 1)
+                total_test += labels.size(0)
+                correct_test += (predicted == labels).sum().item()
 
             # Store labels and predictions for metrics calculation
             all_labels_test.extend(labels.cpu().numpy())
