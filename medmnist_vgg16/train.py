@@ -164,14 +164,14 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     random_negative_filters = -torch.randn(negative_num, device=weights.device)
 
                     prune_indices = torch.cat((smallest_pos_indices, largest_neg_indices))
-                    random_filters = torch.cat((random_positive_filters, random_negative_filters))
 
                     # Prune the smallest filters
                     if prune_indices.numel() > 0:
                         filter_indices = not_pruned_indices[prune_indices]
 
                         # Set the selected filters' masks to zero (pruned)
-                        weight_mask[filter_indices, :, :, :] = 0.0
+                        if filter_indices.numel() > 0:
+                            weight_mask[filter_indices, :, :, :] = 0.0
 
                     # Generate new connections (reactivate previously pruned filters)
                     zero_mask_indices = (weight_mask.sum(dim=dims) == 0).nonzero(as_tuple=True)[0]
@@ -180,10 +180,17 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                         selected_zero_mask_indices = zero_mask_indices[random_zero_indices]
 
                         # Set the selected filters' masks to one (reactivate them)
-                        weight_mask[selected_zero_mask_indices, :, :, :] = 1.0
+                        if selected_zero_mask_indices.numel() > 0:
+                            weight_mask[selected_zero_mask_indices, :, :, :] = 1.0
 
-                    # Assign random weights to the newly reactivated filters
-                    module.weight.data[selected_zero_mask_indices, :, :, :] = random_filters.view(-1,*weights.shape[1:])
+                            num_positive_to_reactivate = (selected_zero_mask_indices < positive_num).sum().item()
+                            if num_positive_to_reactivate > 0:
+                                # Use positive random weights for positive reactivation
+                                module.weight.data[selected_zero_mask_indices[:num_positive_to_reactivate], :, :, :] = random_positive_filters[:num_positive_to_reactivate].view(-1, *weights.shape[1:])
+
+                            if num_positive_to_reactivate < len(selected_zero_mask_indices):
+                                # Use negative random weights for negative reactivation
+                                module.weight.data[selected_zero_mask_indices[num_positive_to_reactivate:], :, :, :] = random_negative_filters.view(-1, *weights.shape[1:])[:len(selected_zero_mask_indices) - num_positive_to_reactivate]
 
 
 def apply_pruning(model, amount, layer_type='fc'):
@@ -195,39 +202,39 @@ def apply_pruning(model, amount, layer_type='fc'):
         # Prune convolutional layers (nn.Conv2d)
         if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
             # Ensure weights are on the same device as the model
-            device = module.weight.device
-
-            # Get the weight tensor and convert it to a NumPy array
-            weight = module.weight.data.to(device)
-
-            # Calculate the L1 norm of each filter
-            filter_l1_norms = torch.sum(torch.abs(weight), axis=(1, 2, 3))
-
-            # Determine the number of filters to prune (20% of total filters)
-            num_filters = weight.shape[0]
-            num_filters_to_prune = int(amount * num_filters)
-
-            # Identify the filters with the smallest L1 norms
-            filters_to_prune = torch.argsort(filter_l1_norms)[:num_filters_to_prune]
-
-            # Create a mask with ones and set the identified filters to zero
-            weight_mask = torch.ones_like(weight, device=device)
-            for filter_idx in filters_to_prune:
-                weight_mask[filter_idx, :, :, :] = 0.0
-
-            # Convert the mask and original weights back to PyTorch tensors
-            weight_mask_tensor = weight_mask.to(device)
-            weight_orig_tensor = weight.to(device)
-
-            # Register the mask and original weights in the module
-            module.register_buffer('weight_mask', weight_mask_tensor)
-            module.register_parameter('weight_orig', nn.Parameter(weight_orig_tensor))
-
-            # Apply the mask to the original weights
-            module.weight.data = module.weight_orig * module.weight_mask
+            # device = module.weight.device
+            #
+            # # Get the weight tensor and convert it to a NumPy array
+            # weight = module.weight.data.to(device)
+            #
+            # # Calculate the L1 norm of each filter
+            # filter_l1_norms = torch.sum(torch.abs(weight), axis=(1, 2, 3))
+            #
+            # # Determine the number of filters to prune (20% of total filters)
+            # num_filters = weight.shape[0]
+            # num_filters_to_prune = int(amount * num_filters)
+            #
+            # # Identify the filters with the smallest L1 norms
+            # filters_to_prune = torch.argsort(filter_l1_norms)[:num_filters_to_prune]
+            #
+            # # Create a mask with ones and set the identified filters to zero
+            # weight_mask = torch.ones_like(weight, device=device)
+            # for filter_idx in filters_to_prune:
+            #     weight_mask[filter_idx, :, :, :] = 0.0
+            #
+            # # Convert the mask and original weights back to PyTorch tensors
+            # weight_mask_tensor = weight_mask.to(device)
+            # weight_orig_tensor = weight.to(device)
+            #
+            # # Register the mask and original weights in the module
+            # module.register_buffer('weight_mask', weight_mask_tensor)
+            # module.register_parameter('weight_orig', nn.Parameter(weight_orig_tensor))
+            #
+            # # Apply the mask to the original weights
+            # module.weight.data = module.weight_orig * module.weight_mask
 
             # Apply the mask to the bias if it exists
-            # tprune.ln_structured(module, name='weight', amount=0.2, n=1, dim=0)
+            tprune.ln_structured(module, name='weight', amount=0.2, n=1, dim=0)
 
 
 def erdos_renyi_pruning(model, amount, layer_type='fc'):
@@ -263,43 +270,45 @@ def apply_random_pruning(model, amount, layer_type='fc'):
 
         if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
             # Ensure weights are on the same device as the model
-            device = module.weight.device
-
-            # Get the weight tensor and ensure it is on the correct device
-            weight = module.weight.data.to(device)
-
-            # Determine the number of weights (unstructured) to prune
-            num_weights = weight.numel()  # Total number of weights in the Conv2D layer
-            num_weights_to_prune = int(amount * num_weights)
-
-            # Create weight_mask and weight_orig if they don't exist
-            if not hasattr(module, 'weight_mask') or not hasattr(module, 'weight_orig'):
-                # Store the original weights and create a mask
-                weight_orig_tensor = module.weight.data.clone().to(device)
-                weight_mask_tensor = torch.ones_like(weight_orig_tensor, device=device)
-
-                # Register them in the module
-                module.register_parameter('weight_orig', nn.Parameter(weight_orig_tensor))
-                module.register_buffer('weight_mask', weight_mask_tensor)
+            # device = module.weight.device
+            #
+            # # Get the weight tensor and ensure it is on the correct device
+            # weight = module.weight.data.to(device)
+            #
+            # # Determine the number of weights (unstructured) to prune
+            # num_weights = weight.numel()  # Total number of weights in the Conv2D layer
+            # num_weights_to_prune = int(amount * num_weights)
+            #
+            # # Create weight_mask and weight_orig if they don't exist
+            # if not hasattr(module, 'weight_mask') or not hasattr(module, 'weight_orig'):
+            #     # Store the original weights and create a mask
+            #     weight_orig_tensor = module.weight.data.clone().to(device)
+            #     weight_mask_tensor = torch.ones_like(weight_orig_tensor, device=device)
+            #
+            #     # Register them in the module
+            #     module.register_parameter('weight_orig', nn.Parameter(weight_orig_tensor))
+            #     module.register_buffer('weight_mask', weight_mask_tensor)
 
             # Use the original weights and mask for pruning
-            weight_orig = module.weight_orig
-            weight_mask = module.weight_mask
+            # weight_orig = module.weight_orig
+            # weight_mask = module.weight_mask
+            #
+            # # Flatten the weights to randomly select weights for pruning
+            # flat_weight_mask = weight_mask.view(-1)
+            #
+            # # Randomly select indices to prune from the entire weight tensor
+            # prune_indices = torch.randperm(flat_weight_mask.numel(), device=device)[:num_weights_to_prune]
+            #
+            # # Set selected indices in the mask to zero (prune these weights)
+            # flat_weight_mask[prune_indices] = 0.0
+            #
+            # # Reshape the mask back to the original shape
+            # weight_mask = flat_weight_mask.view_as(weight_orig)
+            #
+            # # Apply the mask to the original weights
+            # module.weight.data = weight_orig * weight_mask
 
-            # Flatten the weights to randomly select weights for pruning
-            flat_weight_mask = weight_mask.view(-1)
-
-            # Randomly select indices to prune from the entire weight tensor
-            prune_indices = torch.randperm(flat_weight_mask.numel(), device=device)[:num_weights_to_prune]
-
-            # Set selected indices in the mask to zero (prune these weights)
-            flat_weight_mask[prune_indices] = 0.0
-
-            # Reshape the mask back to the original shape
-            weight_mask = flat_weight_mask.view_as(weight_orig)
-
-            # Apply the mask to the original weights
-            module.weight.data = weight_orig * weight_mask
+            tprune.random_unstructured(module, name='weight', amount=0.2, n=1, dim=0)
 
 
 def remove_pruning(model):
