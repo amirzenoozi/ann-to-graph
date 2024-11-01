@@ -133,7 +133,8 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     filter_l1_norms = torch.sum(torch.abs(weight_orig), dim=dims)
 
                     # Indices of not pruned filters
-                    not_pruned_indices = (weight_mask.sum(dim=dims) == weight_mask[0, 0, 0]).nonzero(as_tuple=True)[0]
+                    summed_mask = weight_mask.sum(dim=dims)
+                    not_pruned_indices = (summed_mask == weight_mask[0, 0, 0].item()).nonzero(as_tuple=True)[0]
                     not_pruned_filters = filter_l1_norms[not_pruned_indices]
 
                     # Calculate number of filters to prune
