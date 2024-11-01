@@ -309,7 +309,7 @@ def apply_random_pruning(model, amount, layer_type='fc'):
             # # Apply the mask to the original weights
             # module.weight.data = weight_orig * weight_mask
 
-            tprune.random_unstructured(module, name='weight', amount=0.2, n=1, dim=0)
+            tprune.random_unstructured(module, name='weight', amount=0.2)
 
 
 def remove_pruning(model):
