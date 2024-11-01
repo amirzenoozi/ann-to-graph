@@ -96,18 +96,11 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
 
                     if prune_indices.numel() > 0:
                         row_indices = not_pruned_indices[prune_indices]
-                        # Check the shape of not_pruned_indices to avoid index errors
-                        # if not_pruned_indices.dim() == 2 and not_pruned_indices.size(1) > 1:
-                        #     row_indices = not_pruned_indices[prune_indices, 0]  # First dimension
-                        #     col_indices = not_pruned_indices[prune_indices, 1]  # Second dimension
-                        # else:
-                        #     print(not_pruned_indices.shape)
-                        #     raise ValueError("Expected not_pruned_indices to have at least 2 dimensions.")
-                        # row_indices = not_pruned_indices[0][prune_indices]
-                        # col_indices = not_pruned_indices[1][prune_indices]
+                        zeros_shape = (prune_indices.numel(),) + weight_mask.shape[1:]
+                        zeros_tensor = torch.zeros(zeros_shape, dtype=weight_mask.dtype, device=device)
 
                         # Remove the smallest weights that we found
-                        weight_mask.index_put_((row_indices,), torch.zeros_like(row_indices, dtype=weight_mask.dtype, device=device))
+                        weight_mask.index_put_((row_indices,), zeros_tensor)
 
                     # Generate new connections
                     zero_mask_indices = (weight_mask == 0).nonzero(as_tuple=True)
