@@ -61,7 +61,10 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     device = weights.device
 
                     dims = tuple(range(1, weight_mask.dim()))
-                    not_pruned_indices = (weight_mask.sum(dim=dims) > 0).nonzero(as_tuple=True)[0]
+                    not_pruned_indices = (weight_mask.sum(dim=dims) > 0).nonzero(as_tuple=True)
+                    not_pruned_indices = not_pruned_indices[0]
+
+                    # Gather weights that are not pruned
                     not_pruned_weights = weight_orig[not_pruned_indices]
 
                     num_to_prune = int(not_pruned_weights.numel() * prune_percentage)
@@ -92,8 +95,15 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     random_weights = torch.cat((random_positive_weights, random_negative_weights))
 
                     if prune_indices.numel() > 0:
-                        row_indices = not_pruned_indices[0][prune_indices]
-                        col_indices = not_pruned_indices[1][prune_indices]
+                        # Check the shape of not_pruned_indices to avoid index errors
+                        if not_pruned_indices.dim() == 2 and not_pruned_indices.size(1) > 1:
+                            row_indices = not_pruned_indices[prune_indices, 0]  # First dimension
+                            col_indices = not_pruned_indices[prune_indices, 1]  # Second dimension
+                        else:
+                            print(not_pruned_indices.shape)
+                            raise ValueError("Expected not_pruned_indices to have at least 2 dimensions.")
+                        # row_indices = not_pruned_indices[0][prune_indices]
+                        # col_indices = not_pruned_indices[1][prune_indices]
 
                         # Remove the smallest weights that we found
                         weight_mask.index_put_((row_indices, col_indices), torch.zeros_like(row_indices, dtype=weight_mask.dtype, device=device))
