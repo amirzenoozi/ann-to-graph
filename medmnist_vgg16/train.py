@@ -137,12 +137,12 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     not_pruned_indices = (summed_mask == 1).nonzero(as_tuple=True)[0]
                     not_pruned_filters = filter_l1_norms[not_pruned_indices]
 
+                    print(not_pruned_filters.numel())
+
                     # Calculate number of filters to prune
                     num_to_prune = int(not_pruned_filters.numel() * prune_percentage)
                     positive_num = num_to_prune // 2
                     negative_num = num_to_prune - positive_num
-
-                    print(num_to_prune, positive_num, negative_num)
 
                     if num_to_prune > 0:
                         smallest_pos_indices = torch.tensor([], dtype=torch.long, device=device)
