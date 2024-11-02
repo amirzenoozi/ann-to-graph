@@ -152,20 +152,19 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                             positive_num = min(positive_num, positive_filters.numel())
                             pos_indices = (not_pruned_filters > 0).nonzero(as_tuple=True)[0].to(device)
                             smallest_pos_indices = pos_indices[torch.topk(positive_filters, positive_num, largest=False).indices].to(device)
-                            print(len(smallest_pos_indices))
 
                         negative_filters = not_pruned_filters[not_pruned_filters < 0]
                         if negative_filters.numel() > 0:
                             negative_num = min(negative_num, negative_filters.numel())
                             neg_indices = (not_pruned_filters < 0).nonzero(as_tuple=True)[0].to(device)
                             largest_neg_indices = neg_indices[torch.topk(negative_filters, negative_num, largest=True).indices].to(device)
-                            print(len(largest_neg_indices))
+
+                    # Combine indices for pruning
+                    prune_indices = torch.cat((smallest_pos_indices, largest_neg_indices))
 
                     # Generate random values for new filters to be reactivated
                     random_positive_filters = torch.randn(positive_num, *weights.shape[1:], device=weights.device)
                     random_negative_filters = -torch.randn(negative_num, *weights.shape[1:], device=weights.device)
-
-                    prune_indices = torch.cat((smallest_pos_indices, largest_neg_indices))
 
                     # Prune the smallest filters
                     if prune_indices.numel() > 0:
@@ -190,9 +189,9 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                                 # Use positive random weights for positive reactivation
                                 module.weight.data[selected_zero_mask_indices[:num_positive_to_reactivate], :, :, :] = random_positive_filters[:num_positive_to_reactivate]
 
-                            if num_positive_to_reactivate < len(selected_zero_mask_indices):
+                            num_negative_to_reactivate = len(selected_zero_mask_indices) - num_positive_to_reactivate
+                            if num_negative_to_reactivate > 0:
                                 # Use negative random weights for negative reactivation
-                                num_negative_to_reactivate = len(selected_zero_mask_indices) - num_positive_to_reactivate
                                 module.weight.data[selected_zero_mask_indices[num_positive_to_reactivate:], :, :, :] = random_negative_filters[:num_negative_to_reactivate]
 
 
