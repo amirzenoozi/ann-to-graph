@@ -142,6 +142,8 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     positive_num = num_to_prune // 2
                     negative_num = num_to_prune - positive_num
 
+                    print(num_to_prune, positive_num, negative_num)
+
                     if num_to_prune > 0:
                         smallest_pos_indices = torch.tensor([], dtype=torch.long, device=device)
                         largest_neg_indices = torch.tensor([], dtype=torch.long, device=device)
