@@ -143,22 +143,23 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     negative_num = num_to_prune - positive_num
 
                     if num_to_prune > 0:
+                        smallest_pos_indices = torch.tensor([], dtype=torch.long, device=device)
+                        largest_neg_indices = torch.tensor([], dtype=torch.long, device=device)
+
                         # Identify the smallest positive and largest negative L1-norm filters to prune
                         positive_filters = not_pruned_filters[not_pruned_filters > 0]
                         if positive_filters.numel() > 0:
                             positive_num = min(positive_num, positive_filters.numel())
                             pos_indices = (not_pruned_filters > 0).nonzero(as_tuple=True)[0].to(device)
                             smallest_pos_indices = pos_indices[torch.topk(positive_filters, positive_num, largest=False).indices].to(device)
-                        else:
-                            smallest_pos_indices = torch.tensor([], dtype=torch.long, device=device)
+                            print(len(smallest_pos_indices))
 
                         negative_filters = not_pruned_filters[not_pruned_filters < 0]
                         if negative_filters.numel() > 0:
                             negative_num = min(negative_num, negative_filters.numel())
                             neg_indices = (not_pruned_filters < 0).nonzero(as_tuple=True)[0].to(device)
                             largest_neg_indices = neg_indices[torch.topk(negative_filters, negative_num, largest=True).indices].to(device)
-                        else:
-                            largest_neg_indices = torch.tensor([], dtype=torch.long, device=device)
+                            print(len(largest_neg_indices))
 
                     # Generate random values for new filters to be reactivated
                     random_positive_filters = torch.randn(positive_num, device=weights.device)
