@@ -134,7 +134,7 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
 
                     # Indices of not pruned filters
                     summed_mask = weight_mask.sum(dim=dims)
-                    print("summed mask" + summed_mask)
+                    print("summed mask", summed_mask)
                     not_pruned_indices = (summed_mask > 0).nonzero(as_tuple=True)[0]
                     not_pruned_filters = filter_l1_norms[not_pruned_indices]
 
