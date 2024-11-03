@@ -127,9 +127,9 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     local_device = weights.device
 
                     # Count the number of filters that are pruned and remaining
-                    num_pruned_filters = ((weight_mask.sum(dim=(1, 2, 3)) == 0).sum()).item()
-                    num_remaining_filters = ((weight_mask.sum(dim=(1, 2, 3)) > 0).sum()).item()
-                    print(f'Number of pruned filters: {num_pruned_filters}, Number of remaining filters: {num_remaining_filters}')
+                    # num_pruned_filters = ((weight_mask.sum(dim=(1, 2, 3)) == 0).sum()).item()
+                    # num_remaining_filters = ((weight_mask.sum(dim=(1, 2, 3)) > 0).sum()).item()
+                    # print(f'Number of pruned filters: {num_pruned_filters}, Number of remaining filters: {num_remaining_filters}')
 
                     filter_sums = weight_orig.view(weight_orig.size(0), -1).sum(dim=1)
                     mask_sums = (weight_mask.view(weight_mask.size(0), -1).sum(dim=1) > 0).int()
