@@ -119,81 +119,47 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
 
             if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
                 if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
-                    print("Pruning The Conv2D...")
-                    # Access weight_mask and weight_orig
                     weight_mask = module.weight_mask
                     weight_orig = module.weight_orig
                     weights = module.weight
 
-                    # Get the device of the weight tensor
-                    device = weights.device
-                    dims = tuple(range(1, weight_mask.dim()))
+                    # Count the number of filters that are pruned and remaining
+                    num_pruned_filters = ((weight_mask.sum(dim=(1, 2, 3)) == 0).sum()).item()
+                    num_remaining_filters = ((weight_mask.sum(dim=(1, 2, 3)) > 0).sum()).item()
+                    print(f'Number of pruned filters: {num_pruned_filters}, Number of remaining filters: {num_remaining_filters}')
 
-                    # Filters are pruned at the level of entire output channels (filters)
-                    filter_l1_norms = torch.sum(torch.abs(weight_orig), dim=dims)
+                    filter_sums = weight_orig.view(weight_orig.size(0), -1).sum(dim=1)
+                    mask_sums = (weight_mask.view(weight_mask.size(0), -1).sum(dim=1) > 0).int()
 
-                    # Indices of not pruned filters
-                    summed_mask = weight_mask.sum(dim=dims)
-                    not_pruned_indices = (summed_mask > 0).nonzero(as_tuple=True)[0]
-                    not_pruned_filters = filter_l1_norms[not_pruned_indices]
+                    not_pruned_indices = (mask_sums == 1).nonzero(as_tuple=True)[0]
+                    not_pruned_weights = filter_sums[not_pruned_indices]
 
-                    # Calculate number of filters to prune
-                    num_to_prune = int(not_pruned_filters.numel() * prune_percentage)
-                    positive_num = num_to_prune // 2
-                    negative_num = num_to_prune - positive_num
-
+                    num_to_prune = int(not_pruned_weights.numel() * 0.2)
                     if num_to_prune > 0:
-                        smallest_pos_indices = torch.tensor([], dtype=torch.long, device=device)
-                        largest_neg_indices = torch.tensor([], dtype=torch.long, device=device)
+                        # Use absolute values to find the smallest elements
+                        abs_weights = torch.abs(not_pruned_weights)
+                        smallest_indices = torch.topk(abs_weights, k=num_to_prune, largest=False).indices
 
-                        # Identify the smallest positive and largest negative L1-norm filters to prune
-                        positive_filters = not_pruned_filters[not_pruned_filters > 0]
-                        if positive_filters.numel() > 0:
-                            positive_num = min(positive_num, positive_filters.numel())
-                            pos_indices = (not_pruned_filters > 0).nonzero(as_tuple=True)[0].to(device)
-                            smallest_pos_indices = pos_indices[torch.topk(positive_filters, positive_num, largest=False).indices].to(device)
+                        # Get the original indices corresponding to the smallest weights
+                        prune_indices = not_pruned_indices[smallest_indices]
 
-                        negative_filters = not_pruned_filters[not_pruned_filters < 0]
-                        if negative_filters.numel() > 0:
-                            negative_num = min(negative_num, negative_filters.numel())
-                            neg_indices = (not_pruned_filters < 0).nonzero(as_tuple=True)[0].to(device)
-                            largest_neg_indices = neg_indices[torch.topk(negative_filters, negative_num, largest=True).indices].to(device)
+                        # Check if the indices are valid before updating mask sums
+                        if prune_indices.numel() > 0:
+                            mask_sums.index_put_((prune_indices,), torch.zeros(prune_indices.size(0), dtype=mask_sums.dtype, device=device))
 
-                    # Combine indices for pruning
-                    prune_indices = torch.cat((smallest_pos_indices, largest_neg_indices))
+                    # print("Updated mask sums:", mask_sums.sum().item())
 
-                    # Generate random values for new filters to be reactivated
-                    random_positive_filters = torch.randn(positive_num, *weights.shape[1:], device=weights.device)
-                    random_negative_filters = -torch.randn(negative_num, *weights.shape[1:], device=weights.device)
+                    zero_mask_indices = (mask_sums == 0).nonzero(as_tuple=True)
+                    actual_changed_elements = prune_indices.numel() if prune_indices.numel() > 0 else 0
+                    # print(f"Number of elements that changed: {actual_changed_elements}")
 
-                    # Prune the smallest filters
-                    if prune_indices.numel() > 0:
-                        filter_indices = not_pruned_indices[prune_indices]
+                    if len(zero_mask_indices[0]) >= actual_changed_elements:
+                        random_zero_indices = torch.randperm(len(zero_mask_indices[0]))[:actual_changed_elements]
+                        mask_sums.index_put_((zero_mask_indices[0][random_zero_indices],), torch.ones(random_zero_indices.size(0), dtype=mask_sums.dtype, device=device))
 
-                        # Set the selected filters' masks to zero (pruned)
-                        if filter_indices.numel() > 0:
-                            weight_mask[filter_indices, :, :, :] = 0.0
-
-                    # Generate new connections (reactivate previously pruned filters)
-                    zero_mask_indices = (weight_mask.sum(dim=dims) == 0).nonzero(as_tuple=True)[0]
-                    if len(zero_mask_indices) >= num_to_prune:
-                        random_zero_indices = torch.randperm(len(zero_mask_indices))[:num_to_prune]
-                        selected_zero_mask_indices = zero_mask_indices[random_zero_indices]
-
-                        # Set the selected filters' masks to one (reactivate them)
-                        if selected_zero_mask_indices.numel() > 0:
-                            weight_mask[selected_zero_mask_indices, :, :, :] = 1.0
-
-                            num_positive_to_reactivate = (selected_zero_mask_indices < positive_num).sum().item()
-                            if num_positive_to_reactivate > 0:
-                                # Use positive random weights for positive reactivation
-                                module.weight.data[selected_zero_mask_indices[:num_positive_to_reactivate], :, :, :] = random_positive_filters[:num_positive_to_reactivate]
-
-                            num_negative_to_reactivate = len(selected_zero_mask_indices) - num_positive_to_reactivate
-                            if num_negative_to_reactivate > 0:
-                                # Use negative random weights for negative reactivation
-                                module.weight.data[selected_zero_mask_indices[num_positive_to_reactivate:], :, :, :] = random_negative_filters[:num_negative_to_reactivate]
-
+                    # Create the new weight mask based on mask_sums
+                    new_weight_mask = (mask_sums == 1).float()
+                    weight_mask[:] = new_weight_mask.view(-1, 1, 1, 1)
 
 def apply_pruning(model, amount, layer_type='fc'):
     for name, module in model.named_modules():
@@ -375,6 +341,50 @@ def count_nonzero_weights(model):
     return nonzero_params, total_params
 
 
+def find_smallest_filter(conv_layer):
+    """
+    Find the index of the filter with the smallest L1 norm in a Conv2D layer.
+
+    Args:
+        conv_layer (nn.Conv2d): The Conv2D layer to inspect.
+
+    Returns:
+        int: The index of the filter with the smallest weight.
+    """
+    # Access the weights of the Conv2D layer
+    weights = conv_layer.weight.data  # Shape: [out_channels, in_channels, kernel_height, kernel_width]
+
+    # Compute the L1 norm of each filter (sum of absolute values)
+    filter_norms = weights.view(weights.size(0), -1).abs().sum(dim=1)  # Shape: [num_filters]
+
+    # Find the index of the filter with the smallest L1 norm
+    smallest_filter_index = torch.argmin(filter_norms).item()  # Get the index as a Python integer
+
+    return smallest_filter_index
+
+
+def find_largest_filter(conv_layer):
+    """
+    Find the index of the filter with the largest L1 norm in a Conv2D layer.
+
+    Args:
+        conv_layer (nn.Conv2d): The Conv2D layer to inspect.
+
+    Returns:
+        int: The index of the filter with the largest weight.
+    """
+    # Access the weights of the Conv2D layer
+    weights = conv_layer.weight.data  # Shape: [out_channels, in_channels, kernel_height, kernel_width]
+
+    # Compute the L1 norm of each filter (sum of absolute values)
+    filter_norms = weights.view(weights.size(0), -1).abs().sum(dim=1)  # Shape: [num_filters]
+
+    # Find the index of the filter with the largest L1 norm
+    largest_filter_index = torch.argmax(filter_norms).item()  # Get the index as a Python integer
+
+    return largest_filter_index
+
+
 def main(args):
     # Check if GPU is available
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -396,9 +406,9 @@ def main(args):
     ])
 
     # Create the datasets
-    train_dataset = DataClass(split='train', transform=data_transform, download=True, as_rgb=True, size=28, root=args.data_dir)
-    val_dataset = DataClass(split='val', transform=data_transform, download=True, as_rgb=True, size=28, root=args.data_dir)
-    test_dataset = DataClass(split='test', transform=data_transform, download=True, as_rgb=True, size=28, root=args.data_dir)
+    train_dataset = DataClass(split='train', transform=data_transform, download=False, as_rgb=True, size=28, root=args.data_dir)
+    val_dataset = DataClass(split='val', transform=data_transform, download=False, as_rgb=True, size=28, root=args.data_dir)
+    test_dataset = DataClass(split='test', transform=data_transform, download=False, as_rgb=True, size=28, root=args.data_dir)
 
     # Create the dataloaders
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=4)
@@ -421,9 +431,76 @@ def main(args):
         erdos_renyi_pruning(model, args.sparsity, args.layer_type)
 
 
-    print("Debugging the model")
-    print(model.weight)
-    return False
+    # print("Debugging the model")
+    # with torch.no_grad():
+    #     for name, module in model.named_modules():
+    #         if name.startswith('features.19') and isinstance(module, nn.Conv2d) and args.layer_type == 'both':
+    #             if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
+    #                 weight_mask = module.weight_mask
+    #                 weight_orig = module.weight_orig
+    #                 weights = module.weight
+    #
+    #                 # Count the number of filters that are pruned and remaining
+    #                 num_pruned_filters = ((weight_mask.sum(dim=(1, 2, 3)) == 0).sum()).item()
+    #                 num_remaining_filters = ((weight_mask.sum(dim=(1, 2, 3)) > 0).sum()).item()
+    #                 print(f'Number of pruned filters: {num_pruned_filters}, Number of remaining filters: {num_remaining_filters}')
+    #
+    #                 filter_sums = weight_orig.view(weight_orig.size(0), -1).sum(dim=1)
+    #                 mask_sums = (weight_mask.view(weight_mask.size(0), -1).sum(dim=1) > 0).int()
+    #
+    #                 not_pruned_indices = (mask_sums == 1).nonzero(as_tuple=True)[0]
+    #                 not_pruned_weights = filter_sums[not_pruned_indices]
+    #
+    #                 num_to_prune = int(not_pruned_weights.numel() * 0.2)
+    #                 if num_to_prune > 0:
+    #                     # Use absolute values to find the smallest elements
+    #                     abs_weights = torch.abs(not_pruned_weights)
+    #                     smallest_indices = torch.topk(abs_weights, k=num_to_prune, largest=False).indices
+    #
+    #                     # Get the original indices corresponding to the smallest weights
+    #                     prune_indices = not_pruned_indices[smallest_indices]
+    #
+    #                     # Check if the indices are valid before updating mask sums
+    #                     if prune_indices.numel() > 0:
+    #                         mask_sums.index_put_((prune_indices,), torch.zeros(prune_indices.size(0), dtype=mask_sums.dtype, device=device))
+    #
+    #                 # print("Updated mask sums:", mask_sums.sum().item())
+    #
+    #                 zero_mask_indices = (mask_sums == 0).nonzero(as_tuple=True)
+    #                 actual_changed_elements = prune_indices.numel() if prune_indices.numel() > 0 else 0
+    #                 # print(f"Number of elements that changed: {actual_changed_elements}")
+    #
+    #                 if len(zero_mask_indices[0]) >= actual_changed_elements:
+    #                     random_zero_indices = torch.randperm(len(zero_mask_indices[0]))[:actual_changed_elements]
+    #                     mask_sums.index_put_((zero_mask_indices[0][random_zero_indices],), torch.ones(random_zero_indices.size(0), dtype=mask_sums.dtype, device=device))
+    #
+    #                 # Create the new weight mask based on mask_sums
+    #                 new_weight_mask = (mask_sums == 1).float()
+    #                 weight_mask[:] = new_weight_mask.view(-1, 1, 1, 1)
+
+                    # Recount pruned filters after adjustments
+                    # num_pruned_filters = ((weight_mask.sum(dim=(1, 2, 3)) == 0).sum()).item()
+                    # print(f'Number of pruned filters after adjustments: {num_pruned_filters}')
+
+                    # print(weight_mask[50])
+                    # print(weight_mask[-1])
+                    # # print(weight_orig[50])
+                    #
+                    # print(torch.abs(weight_orig)[50].sum())
+                    # print(torch.abs(weight_orig)[-1].sum())
+                    # print(weight_orig[496].sum())
+                    # print(find_smallest_filter(module))
+                    # print(find_largest_filter(module))
+
+
+
+    #                 # Count the number of filters that are pruned and remaining
+    #                 num_pruned_filters = ((weight_mask.sum(dim=(1, 2, 3)) == 0).sum()).item()  # Count of filters with value 0
+    #                 num_remaining_filters = ((weight_mask.sum(dim=(1, 2, 3)) == (3 * 3 * 512)).sum()).item()  # Count of filters with value 1
+    #                 print(f'Number of pruned filters: {num_pruned_filters}, Number of remaining filters: {num_remaining_filters}')
+    #
+    #                 # print(torch.abs(weight_orig)[-1])
+    # return False
 
 
 
