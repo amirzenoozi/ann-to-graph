@@ -123,6 +123,9 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     weight_orig = module.weight_orig
                     weights = module.weight
 
+                    # Get the device of the weight tensor
+                    local_device = weights.device
+
                     # Count the number of filters that are pruned and remaining
                     num_pruned_filters = ((weight_mask.sum(dim=(1, 2, 3)) == 0).sum()).item()
                     num_remaining_filters = ((weight_mask.sum(dim=(1, 2, 3)) > 0).sum()).item()
@@ -145,7 +148,7 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
 
                         # Check if the indices are valid before updating mask sums
                         if prune_indices.numel() > 0:
-                            mask_sums.index_put_((prune_indices,), torch.zeros(prune_indices.size(0), dtype=mask_sums.dtype, device=device))
+                            mask_sums.index_put_((prune_indices,), torch.zeros(prune_indices.size(0), dtype=mask_sums.dtype, device=local_device))
 
                     # print("Updated mask sums:", mask_sums.sum().item())
 
@@ -155,7 +158,7 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
 
                     if len(zero_mask_indices[0]) >= actual_changed_elements:
                         random_zero_indices = torch.randperm(len(zero_mask_indices[0]))[:actual_changed_elements]
-                        mask_sums.index_put_((zero_mask_indices[0][random_zero_indices],), torch.ones(random_zero_indices.size(0), dtype=mask_sums.dtype, device=device))
+                        mask_sums.index_put_((zero_mask_indices[0][random_zero_indices],), torch.ones(random_zero_indices.size(0), dtype=mask_sums.dtype, device=local_device))
 
                     # Create the new weight mask based on mask_sums
                     new_weight_mask = (mask_sums == 1).float()
