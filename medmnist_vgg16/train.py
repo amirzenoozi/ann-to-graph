@@ -410,7 +410,7 @@ def main(args):
     # model.classifier[6] = nn.Linear(model.classifier[6].in_features, len(info['label']))
     model = timm.create_model(args.arch, pretrained=True, num_classes=len(info['label']))
     model = model.to(device)
-    if device != 'cpu':
+    if device != torch.device('cpu'):
         monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
@@ -419,6 +419,11 @@ def main(args):
         apply_random_pruning(model, args.sparsity, args.layer_type)
     elif args.pruning_type == 'erdos':
         erdos_renyi_pruning(model, args.sparsity, args.layer_type)
+
+
+    print("Debugging the model")
+    print(model.weight)
+    return False
 
 
 
@@ -481,11 +486,11 @@ def main(args):
     # Training loop
     total_training_time = 0
     total_training_energy = 0
-    if device != 'cpu':
+    if device != torch.device('cpu'):
         monitor.begin_window("training")
 
     for epoch in range(args.epochs):
-        if device != 'cpu':
+        if device != torch.device('cpu'):
             monitor.begin_window("epoch")
 
         torch.cuda.reset_peak_memory_stats()
@@ -546,7 +551,7 @@ def main(args):
         total_training_time += epoch_training_time
 
         # End energy for the current epoch
-        if device != 'cpu':
+        if device != torch.device('cpu'):
             measurement = monitor.end_window("epoch")
             total_training_energy += measurement.total_energy
 
@@ -668,12 +673,12 @@ def main(args):
                 # break
 
     # Calculate the total training energy
-    if device != 'cpu':
+    if device != torch.device('cpu'):
         measurement = monitor.end_window("training")
     training_info['total_energy'] = f'{total_training_energy} J'
     print(f"Entire Training Energy: {total_training_energy} J")
 
-    if device != 'cpu':
+    if device != torch.device('cpu'):
         print(f"Entire Training and Validation Energy: {measurement.total_energy} J")
     # Calculate the total training duration
     training_info['training_duration'] = f'{total_training_time} seconds'
@@ -746,7 +751,7 @@ def main(args):
             else:
                 labels = torch.squeeze(labels, 1).long().to(device)
             
-            if device != 'cpu':
+            if device != torch.device('cpu'):
                 monitor.begin_window("inference")
             
             start_time = time.time()
@@ -757,13 +762,13 @@ def main(args):
 
             end_time = time.time()
 
-            if device != 'cpu':
+            if device != torch.device('cpu'):
                 inference_measurement = monitor.end_window("inference")
 
             batch_inference_time = end_time - start_time
             total_inference_time += batch_inference_time
 
-            if device != 'cpu':
+            if device != torch.device('cpu'):
                 total_inference_energy += inference_measurement.total_energy
 
             num_batches += 1
