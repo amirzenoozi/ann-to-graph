@@ -24,18 +24,49 @@ class ErdosRenyiPruningMethod(prune.BasePruningMethod):
         # Get the shape of the weight tensor
         if len(t.shape) == 2:  # Linear Layer (Fully connected)
             noRows, noCols = t.shape
+            # Generate a probability mask based on the Erdos-Renyi algorithm
+            mask_flat = self.createWeightsMask(self.prune_percent, noRows, noCols)
         elif len(t.shape) == 4:  # Conv2D Layer (Convolutional)
             noRows = t.shape[0]  # Out_channels
-            noCols = t.shape[1] * t.shape[2] * t.shape[3]  # In_channels * Kernel Height * Kernel Width
+            noCols = t.shape[1]  # In_channels
+            kernel_height = t.shape[2]  # Kernel Height
+            kernel_width = t.shape[3]  # Kernel Width
+            # Generate a filter-level mask for Conv2D layers
+            mask_flat = self.createConvWeightsMask(self.prune_percent, noRows)
 
-        # Generate a probability mask based on the Erdos-Renyi algorithm
-        mask_flat = self.createWeightsMask(self.prune_percent, noRows, noCols)
+            # Expand the mask to match the shape of the weights
+            mask_flat = mask_flat.view(noRows, 1, 1, 1)  # Shape: [out_channels, 1, 1, 1]
+            mask_flat = mask_flat.expand_as(t)  # Expand to [out_channels, in_channels, kernel_height, kernel_width]
+
         mask_flat = mask_flat.to(t.device)
 
         # Combine with the default mask
         mask = mask_flat.view_as(t) * default_mask.to(t.device)
 
         return mask
+
+    def createConvWeightsMask(self, prune_percent, num_filters):
+        """
+        Generate an Erdős-Rényi sparse weights mask based on percentage for Conv2D layers.
+        Args:
+            prune_percent (float): The percentage of filters to prune (0 to 1).
+            num_filters (int): Number of filters (out_channels).
+
+        Returns:
+            Tensor: The mask with 0s and 1s based on the computed probability for filters.
+        """
+        # Calculate the number of filters to prune
+        num_to_prune = int(prune_percent * num_filters)
+
+        # Generate a mask for filters
+        mask_filters = torch.ones(num_filters)
+
+        # Randomly select which filters to prune
+        if num_to_prune > 0:
+            prune_indices = torch.randperm(num_filters)[:num_to_prune]
+            mask_filters[prune_indices] = 0  # Set the pruned filters to 0
+
+        return mask_filters.float()
 
     def createWeightsMask(self, prune_percent, noRows, noCols):
         """
