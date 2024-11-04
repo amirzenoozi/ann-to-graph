@@ -32,11 +32,11 @@ class ErdosRenyiPruningMethod(prune.BasePruningMethod):
             kernel_height = t.shape[2]  # Kernel Height
             kernel_width = t.shape[3]  # Kernel Width
             # Generate a filter-level mask for Conv2D layers
-            mask_flat = self.createConvWeightsMask(self.prune_percent, noRows)
+            mask_flat = self.createConvWeightsMask(self.prune_percent, noRows, noCols, kernel_height, kernel_width)
 
             # Expand the mask to match the shape of the weights
-            mask_flat = mask_flat.view(noRows, 1, 1, 1)  # Shape: [out_channels, 1, 1, 1]
-            mask_flat = mask_flat.expand_as(t)  # Expand to [out_channels, in_channels, kernel_height, kernel_width]
+            mask_flat = mask_flat.view(noRows, 1, 1, 1)
+            mask_flat = mask_flat.expand_as(t)
 
         mask_flat = mask_flat.to(t.device)
 
@@ -45,7 +45,33 @@ class ErdosRenyiPruningMethod(prune.BasePruningMethod):
 
         return mask
 
-    def createConvWeightsMask(self, prune_percent, num_filters):
+    def createConvWeightsMask(self, prune_percent, num_filters, in_channels, kernel_height, kernel_width):
+        """
+        Generate an Erdős-Rényi sparse weights mask based on percentage for Conv2D layers.
+        Args:
+            prune_percent (float): The percentage of filters to prune (0 to 1).
+            num_filters (int): Number of filters (out_channels).
+            in_channels (int): Number of input channels.
+            kernel_height (int): Height of the convolution kernel.
+            kernel_width (int): Width of the convolution kernel.
+
+        Returns:
+            Tensor: The mask with 0s and 1s based on the computed probability for filters.
+        """
+        # Calculate epsilon from the prune percentage
+        epsilon = prune_percent * (num_filters * 1) / (num_filters + 1)
+
+        # Calculate the probability for each connection to remain
+        prob = (epsilon * (num_filters + 1)) / (num_filters * 1)
+
+        # Generate a mask for filters
+        mask_filters = torch.rand(num_filters)
+        mask_filters[mask_filters < prob] = 0
+        mask_filters[mask_filters >= prob] = 1
+
+        return mask_filters.float()
+
+    def createConvWeightsMask_old(self, prune_percent, num_filters):
         """
         Generate an Erdős-Rényi sparse weights mask based on percentage for Conv2D layers.
         Args:
