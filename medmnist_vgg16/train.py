@@ -131,7 +131,7 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     # num_remaining_filters = ((weight_mask.sum(dim=(1, 2, 3)) > 0).sum()).item()
                     # print(f'Number of pruned filters: {num_pruned_filters}, Number of remaining filters: {num_remaining_filters}')
 
-                    filter_sums = weight_orig.view(weight_orig.size(0), -1).sum(dim=1)
+                    filter_sums = weight_orig.view(weight_orig.size(0), -1).abs().sum(dim=1)
                     mask_sums = (weight_mask.view(weight_mask.size(0), -1).sum(dim=1) > 0).int()
 
                     not_pruned_indices = (mask_sums == 1).nonzero(as_tuple=True)[0]
