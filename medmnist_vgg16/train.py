@@ -110,13 +110,6 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                         weight_mask.index_put_(selected_zero_mask_indices, torch.ones(num_to_prune, dtype=weight_mask.dtype, device=weights.device))
 
 
-                    # if name == 'fc3':
-                    #     print(positive_num, negative_num)
-                    #     print(positive_weights)
-                    #     print(negative_weights)
-                    #     print(weight_orig)
-                    #     print(row_indices, col_indices)
-
             if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
                 if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
                     weight_mask = module.weight_mask
@@ -163,6 +156,7 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     # Create the new weight mask based on mask_sums
                     new_weight_mask = (mask_sums == 1).float()
                     weight_mask[:] = new_weight_mask.view(-1, 1, 1, 1)
+
 
 def apply_pruning(model, amount, layer_type='fc'):
     for name, module in model.named_modules():
@@ -433,7 +427,6 @@ def main(args):
     elif args.pruning_type == 'erdos':
         erdos_renyi_pruning(model, args.sparsity, args.layer_type)
 
-
     # print("Debugging the model")
     # with torch.no_grad():
     #     for name, module in model.named_modules():
@@ -481,21 +474,19 @@ def main(args):
     #                 new_weight_mask = (mask_sums == 1).float()
     #                 weight_mask[:] = new_weight_mask.view(-1, 1, 1, 1)
 
-                    # Recount pruned filters after adjustments
-                    # num_pruned_filters = ((weight_mask.sum(dim=(1, 2, 3)) == 0).sum()).item()
-                    # print(f'Number of pruned filters after adjustments: {num_pruned_filters}')
+    # Recount pruned filters after adjustments
+    # num_pruned_filters = ((weight_mask.sum(dim=(1, 2, 3)) == 0).sum()).item()
+    # print(f'Number of pruned filters after adjustments: {num_pruned_filters}')
 
-                    # print(weight_mask[50])
-                    # print(weight_mask[-1])
-                    # # print(weight_orig[50])
-                    #
-                    # print(torch.abs(weight_orig)[50].sum())
-                    # print(torch.abs(weight_orig)[-1].sum())
-                    # print(weight_orig[496].sum())
-                    # print(find_smallest_filter(module))
-                    # print(find_largest_filter(module))
-
-
+    # print(weight_mask[50])
+    # print(weight_mask[-1])
+    # # print(weight_orig[50])
+    #
+    # print(torch.abs(weight_orig)[50].sum())
+    # print(torch.abs(weight_orig)[-1].sum())
+    # print(weight_orig[496].sum())
+    # print(find_smallest_filter(module))
+    # print(find_largest_filter(module))
 
     #                 # Count the number of filters that are pruned and remaining
     #                 num_pruned_filters = ((weight_mask.sum(dim=(1, 2, 3)) == 0).sum()).item()  # Count of filters with value 0
@@ -504,8 +495,6 @@ def main(args):
     #
     #                 # print(torch.abs(weight_orig)[-1])
     # return False
-
-
 
     optimizer = AdamW(model.parameters(), lr=args.learning_rate)
     scheduler = CosineLRScheduler(optimizer, t_initial=args.epochs, cycle_limit=1, t_in_epochs=True)
@@ -725,7 +714,6 @@ def main(args):
         checkpoint_path = os.path.join(target_directory, f'model_epoch_{epoch + 1}.pth')
         torch.save(model.state_dict(), checkpoint_path)
 
-
         # Store the training information
         training_info['epochs'][epoch] = {
             'train_loss': avg_train_loss,
@@ -830,10 +818,10 @@ def main(args):
                 labels = labels.to(torch.float32).to(device)
             else:
                 labels = torch.squeeze(labels, 1).long().to(device)
-            
+
             if device != torch.device('cpu'):
                 monitor.begin_window("inference")
-            
+
             start_time = time.time()
             outputs = test_model(inputs)
             # Apply sigmoid for multi-label binary-class tasks

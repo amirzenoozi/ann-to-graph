@@ -4,7 +4,6 @@
 /deprecated_codes/**/dataset
 /deprecated_codes/**/model_checkpoints/*
 
-/*/dataset
 /*/model_checkpoints/*/
 /*/model_checkpoints/*.csv
 /*/model_checkpoints/*.json
