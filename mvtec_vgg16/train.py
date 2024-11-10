@@ -316,6 +316,9 @@ def main(args):
 
     data_transform = transforms.Compose([
         transforms.Resize((224, 224)),
+        transforms.RandomHorizontalFlip(),
+        transforms.RandomRotation(10),
+        transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.1),
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
     ])
@@ -342,7 +345,7 @@ def main(args):
         erdos_renyi_pruning(model, args.sparsity, args.layer_type)
 
 
-    optimizer = AdamW(model.parameters(), lr=args.learning_rate)
+    optimizer = AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-4)
     scheduler = CosineLRScheduler(optimizer, t_initial=args.epochs, cycle_limit=1, t_in_epochs=True)
 
     criterion = nn.BCEWithLogitsLoss().to(device)
