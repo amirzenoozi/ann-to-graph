@@ -440,7 +440,7 @@ def main(args):
 
             # Store labels and predictions for metrics calculation
             all_labels_train.extend(labels.cpu().numpy())
-            all_predictions_train.extend(preds.cpu().numpy())
+            all_predictions_train.extend(preds.detach().cpu().numpy())
 
         # End timer for the current epoch
         epoch_training_time = time.time() - epoch_start_time
@@ -604,7 +604,7 @@ def main(args):
 
             # Store labels and predictions for metrics calculation
             all_labels_test.extend(labels.cpu().numpy())
-            all_predictions_test.extend(preds.cpu().numpy())
+            all_predictions_test.extend(preds.detach().cpu().numpy())
 
     # Calculate average inference time per batch
     avg_inference_time_per_batch = total_inference_time / num_batches
