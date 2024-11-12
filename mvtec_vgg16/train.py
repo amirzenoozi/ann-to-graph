@@ -347,10 +347,10 @@ def main(args):
         erdos_renyi_pruning(model, args.sparsity, args.layer_type)
 
 
-    optimizer = AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-4)
+    optimizer = AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-3)
     scheduler = CosineLRScheduler(optimizer, t_initial=args.epochs, cycle_limit=1, t_in_epochs=True)
 
-    criterion = nn.BCEWithLogitsLoss().to(device)
+    criterion = nn.BCEWithLogitsLoss(label_smoothing=0.1).to(device)
     prediction = nn.Sigmoid()
 
     # Directory to save model checkpoints
