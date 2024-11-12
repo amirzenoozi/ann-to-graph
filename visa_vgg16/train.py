@@ -551,7 +551,7 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = timm.create_model(args.arch, pretrained=True, num_classes=1)
+    test_model = timm.create_model(args.arch, pretrained=True, num_classes=2)
     test_model = test_model.to(device)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
     #     try:
