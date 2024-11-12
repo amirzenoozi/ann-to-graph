@@ -327,7 +327,7 @@ def main(args):
     ])
 
     # Create the datasets
-    full_dataset = VisADataset(root_dir=f"{args.data_dir}/{args.dataset}/", transform=data_transform)
+    full_dataset = VisADataset(root_dir=f"{args.data_dir}/{args.dataset}/Data/", transform=data_transform)
 
     # Define split ratio (e.g., 80% for training, 20% for validation)
     train_size = int(0.8 * len(full_dataset))
