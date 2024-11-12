@@ -1,28 +1,33 @@
 from torch.utils.data import Dataset
 from PIL import Image
 
+import pandas as pd
+
 import os
 
 
 class CustomBinaryDataset(Dataset):
-    def __init__(self, root_dir, transform=None):
-        self.root_dir = root_dir
+    def __init__(self, image_dir, labels_file, transform=None):
+        self.image_dir = image_dir
         self.transform = transform
-        self.samples = []
 
-        # Labeling logic: "good" as 0, others as 1
-        for subdir, _, files in os.walk(self.root_dir):
-            label = 0 if 'good' in subdir else 1
-            for file in files:
-                if file.endswith(('.png', '.jpg', '.jpeg')):
-                    self.samples.append((os.path.join(subdir, file), label))
+        # Load labels.csv and map images to labels
+        labels_df = pd.read_csv(labels_file, header=None)
+        self.image_paths = labels_df[1].tolist()  # Column 1 for image filenames
+        self.labels = labels_df[2].tolist()  # Column 2 for class labels as integers
 
     def __len__(self):
-        return len(self.samples)
+        return len(self.image_paths)
 
     def __getitem__(self, idx):
-        img_path, label = self.samples[idx]
-        image = Image.open(img_path).convert('RGB')
+        img_name = os.path.join(self.image_dir, self.image_paths[idx])
+        label = self.labels[idx] - 1  # Adjust class labels to start from 0
+
+        # Load image
+        image = Image.open(img_name).convert('RGB')
+
+        # Apply transformations if any
         if self.transform:
             image = self.transform(image)
+
         return image, label

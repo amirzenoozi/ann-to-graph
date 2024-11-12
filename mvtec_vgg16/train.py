@@ -14,9 +14,9 @@ from timm.optim import AdamW
 from timm.scheduler import CosineLRScheduler
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
-from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
-from torch.utils.data import DataLoader, random_split
-from torchvision import datasets, transforms, models
+from sklearn.metrics import precision_score, recall_score, f1_score
+from torch.utils.data import DataLoader
+from torchvision import transforms
 from torch.multiprocessing import freeze_support
 from erdos_renyi_pruning import ErdosRenyiPruningMethod
 from early_stopping import EarlyStopping
@@ -37,7 +37,7 @@ def parse_args():
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
-    parser.add_argument('-K', '--dataset', type=str, default='bottle', help='Choose DataSet Name From MVTec Anomaly Detection Dataset', choices=['bottle', 'cable', 'pill', 'wood', 'zipper', 'tile', 'grid', 'carpet'])
+    parser.add_argument('-K', '--dataset', type=str, default='mvtec_3d', help='Choose DataSet Name From MVTec 3D Dataset', choices=['mvtec_3d'])
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-A', '--arch', type=str, default='vgg16', help='Model architecture used for training: Default is vgg16')
     parser.add_argument('-T', '--layer_type', type=str, default='conv', help='Type of layer to prune', choices=['fc', 'both'])
@@ -326,15 +326,23 @@ def main(args):
     ])
 
     # Create the datasets
-    train_dataset = CustomBinaryDataset(root_dir=f'{args.data_dir}/{args.dataset}/train', transform=data_transform)
-    test_dataset = CustomBinaryDataset(root_dir=f'{args.data_dir}/{args.dataset}/test', transform=data_transform)
+    train_dataset = train_dataset = CustomBinaryDataset(
+        image_dir=f"{args.data_dir}/{args.dataset}/Train_Dataset/images",
+        labels_file=f"{args.data_dir}/{args.dataset}/Train_Dataset/labels.csv",
+        transform=data_transform
+    )
+    test_dataset = CustomBinaryDataset(
+        image_dir=f"{args.data_dir}/{args.dataset}/Test_Dataset/images",
+        labels_file=f"{args.data_dir}/{args.dataset}/Test_Dataset/labels.csv",
+        transform=data_transform
+    )
 
     # Create the dataloaders
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=4)
     test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4)
 
     # Initialize the model, loss function, and optimizer
-    model = timm.create_model(args.arch, pretrained=True, num_classes=1)
+    model = timm.create_model(args.arch, pretrained=True, num_classes=len(set(train_dataset.labels)))
     model = model.to(device)
     if device != torch.device('cpu'):
         monitor = ZeusMonitor(gpu_indices=[0])
@@ -350,8 +358,7 @@ def main(args):
     optimizer = AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-3)
     scheduler = CosineLRScheduler(optimizer, t_initial=args.epochs, cycle_limit=1, t_in_epochs=True)
 
-    criterion = nn.BCEWithLogitsLoss(label_smoothing=0.1).to(device)
-    prediction = nn.Sigmoid()
+    criterion = nn.BCEWithLogitsLoss().to(device)
 
     # Directory to save model checkpoints
     checkpoint_dir = args.model_dir
@@ -425,27 +432,23 @@ def main(args):
 
         for inputs, labels in train_loader:
             inputs = inputs.to(device)
-            labels = labels.to(device).float().unsqueeze(1)
-
-            # Run the forward pass
-            outputs = model(inputs)
-
-            # Compute the loss and perform backpropagation
-            loss = criterion(outputs, labels)
-            total_loss += loss.item()
-            loss.backward()
-
-            # Update the weights
-            optimizer.step()
+            labels = labels.to(device)
             optimizer.zero_grad()
 
-            preds = torch.round(torch.sigmoid(outputs))
+            # Forward pass
+            outputs = model(inputs)
+            loss = criterion(outputs, labels)
+            loss.backward()
+            optimizer.step()
+
+            total_loss += loss.item()
+            _, preds = torch.max(outputs, 1)
             correct_train += (preds == labels).sum().item()
             total_train += labels.size(0)
 
             # Store labels and predictions for metrics calculation
             all_labels_train.extend(labels.cpu().numpy())
-            all_predictions_train.extend(preds.detach().cpu().numpy())
+            all_predictions_train.extend(preds.cpu().numpy())
 
         # End timer for the current epoch
         epoch_training_time = time.time() - epoch_start_time
@@ -584,7 +587,7 @@ def main(args):
     with torch.no_grad():
         for inputs, labels in test_loader:
             inputs = inputs.to(device)
-            labels = labels.to(device).float().unsqueeze(1)
+            labels = labels.to(device)
 
             if device != torch.device('cpu'):
                 monitor.begin_window("inference")
@@ -603,13 +606,13 @@ def main(args):
                 total_inference_energy += inference_measurement.total_energy
 
             num_batches += 1
-            preds = torch.round(torch.sigmoid(outputs))
+            _, preds = torch.max(outputs, 1)
             correct_test += (preds == labels).sum().item()
             total_test += labels.size(0)
 
             # Store labels and predictions for metrics calculation
             all_labels_test.extend(labels.cpu().numpy())
-            all_predictions_test.extend(preds.detach().cpu().numpy())
+            all_predictions_test.extend(preds.cpu().numpy())
 
     # Calculate average inference time per batch
     avg_inference_time_per_batch = total_inference_time / num_batches
