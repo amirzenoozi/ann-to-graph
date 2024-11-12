@@ -358,7 +358,7 @@ def main(args):
     optimizer = AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-3)
     scheduler = CosineLRScheduler(optimizer, t_initial=args.epochs, cycle_limit=1, t_in_epochs=True)
 
-    criterion = nn.BCEWithLogitsLoss().to(device)
+    criterion = nn.CrossEntropyLoss().to(device)
 
     # Directory to save model checkpoints
     checkpoint_dir = args.model_dir
