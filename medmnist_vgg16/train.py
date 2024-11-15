@@ -296,6 +296,9 @@ def clean_state_dict(state_dict):
 
 
 def generate_metrics_plot(train, val, target_directory, filename, early_stopping_epoch=None):
+    if not val:
+        val = [0] * len(train)
+
     epochs_range = range(1, len(train) + 1)
     plt.figure(figsize=(10, 5))
 
