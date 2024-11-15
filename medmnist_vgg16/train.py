@@ -430,75 +430,6 @@ def main(args):
     elif args.pruning_type == 'erdos':
         erdos_renyi_pruning(model, args.sparsity, args.layer_type)
 
-    # print("Debugging the model")
-    # with torch.no_grad():
-    #     for name, module in model.named_modules():
-    #         if name.startswith('features.19') and isinstance(module, nn.Conv2d) and args.layer_type == 'both':
-    #             if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
-    #                 weight_mask = module.weight_mask
-    #                 weight_orig = module.weight_orig
-    #                 weights = module.weight
-    #
-    #                 # Count the number of filters that are pruned and remaining
-    #                 num_pruned_filters = ((weight_mask.sum(dim=(1, 2, 3)) == 0).sum()).item()
-    #                 num_remaining_filters = ((weight_mask.sum(dim=(1, 2, 3)) > 0).sum()).item()
-    #                 print(f'Number of pruned filters: {num_pruned_filters}, Number of remaining filters: {num_remaining_filters}')
-    #
-    #                 filter_sums = weight_orig.view(weight_orig.size(0), -1).sum(dim=1)
-    #                 mask_sums = (weight_mask.view(weight_mask.size(0), -1).sum(dim=1) > 0).int()
-    #
-    #                 not_pruned_indices = (mask_sums == 1).nonzero(as_tuple=True)[0]
-    #                 not_pruned_weights = filter_sums[not_pruned_indices]
-    #
-    #                 num_to_prune = int(not_pruned_weights.numel() * 0.2)
-    #                 if num_to_prune > 0:
-    #                     # Use absolute values to find the smallest elements
-    #                     abs_weights = torch.abs(not_pruned_weights)
-    #                     smallest_indices = torch.topk(abs_weights, k=num_to_prune, largest=False).indices
-    #
-    #                     # Get the original indices corresponding to the smallest weights
-    #                     prune_indices = not_pruned_indices[smallest_indices]
-    #
-    #                     # Check if the indices are valid before updating mask sums
-    #                     if prune_indices.numel() > 0:
-    #                         mask_sums.index_put_((prune_indices,), torch.zeros(prune_indices.size(0), dtype=mask_sums.dtype, device=device))
-    #
-    #                 # print("Updated mask sums:", mask_sums.sum().item())
-    #
-    #                 zero_mask_indices = (mask_sums == 0).nonzero(as_tuple=True)
-    #                 actual_changed_elements = prune_indices.numel() if prune_indices.numel() > 0 else 0
-    #                 # print(f"Number of elements that changed: {actual_changed_elements}")
-    #
-    #                 if len(zero_mask_indices[0]) >= actual_changed_elements:
-    #                     random_zero_indices = torch.randperm(len(zero_mask_indices[0]))[:actual_changed_elements]
-    #                     mask_sums.index_put_((zero_mask_indices[0][random_zero_indices],), torch.ones(random_zero_indices.size(0), dtype=mask_sums.dtype, device=device))
-    #
-    #                 # Create the new weight mask based on mask_sums
-    #                 new_weight_mask = (mask_sums == 1).float()
-    #                 weight_mask[:] = new_weight_mask.view(-1, 1, 1, 1)
-
-    # Recount pruned filters after adjustments
-    # num_pruned_filters = ((weight_mask.sum(dim=(1, 2, 3)) == 0).sum()).item()
-    # print(f'Number of pruned filters after adjustments: {num_pruned_filters}')
-
-    # print(weight_mask[50])
-    # print(weight_mask[-1])
-    # # print(weight_orig[50])
-    #
-    # print(torch.abs(weight_orig)[50].sum())
-    # print(torch.abs(weight_orig)[-1].sum())
-    # print(weight_orig[496].sum())
-    # print(find_smallest_filter(module))
-    # print(find_largest_filter(module))
-
-    #                 # Count the number of filters that are pruned and remaining
-    #                 num_pruned_filters = ((weight_mask.sum(dim=(1, 2, 3)) == 0).sum()).item()  # Count of filters with value 0
-    #                 num_remaining_filters = ((weight_mask.sum(dim=(1, 2, 3)) == (3 * 3 * 512)).sum()).item()  # Count of filters with value 1
-    #                 print(f'Number of pruned filters: {num_pruned_filters}, Number of remaining filters: {num_remaining_filters}')
-    #
-    #                 # print(torch.abs(weight_orig)[-1])
-    # return False
-
     optimizer = AdamW(model.parameters(), lr=args.learning_rate)
     scheduler = CosineLRScheduler(optimizer, t_initial=args.epochs, cycle_limit=1, t_in_epochs=True)
 
@@ -763,7 +694,10 @@ def main(args):
     if args.pruning_type == 'after':
         # Load the best model before pruning
         best_model_path = os.path.join(target_directory, 'best_model.pth')
-        model.load_state_dict(torch.load(best_model_path))
+        if os.path.exists(best_model_path):
+            model.load_state_dict(torch.load(best_model_path))
+        else:
+            model.load_state_dict(torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth')))
 
         # Debug: Before pruning
         # nonzero, total = count_nonzero_weights(model)

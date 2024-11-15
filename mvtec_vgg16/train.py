@@ -536,7 +536,10 @@ def main(args):
     if args.pruning_type == 'after':
         # Load the best model before pruning
         best_model_path = os.path.join(target_directory, 'best_model.pth')
-        model.load_state_dict(torch.load(best_model_path))
+        if os.path.exists(best_model_path):
+            model.load_state_dict(torch.load(best_model_path))
+        else:
+            model.load_state_dict(torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth')))
 
         # Debug: Before pruning
         # nonzero, total = count_nonzero_weights(model)
