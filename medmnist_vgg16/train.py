@@ -39,6 +39,7 @@ def parse_args():
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
+    parser.add_argument('-C', '--conv_sparsity', type=float, default=0.3, help='Sparsity level for conv layers: Default is 0.5')
     parser.add_argument('-K', '--dataset', type=str, default='bloodmnist', help='Choose DataSet Name From MedMNIST Dataset', choices=['bloodmnist', 'breastmnist', 'chestmnist', 'dermamnist', 'octmnist', 'organamnist', 'organcmnist', 'organsmnist', 'pathmnist', 'pneumoniamnist', 'retinamnist', 'tissuemnist'])
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-A', '--arch', type=str, default='vgg16', help='Model architecture used for training: Default is vgg16')
@@ -109,7 +110,6 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                         selected_zero_mask_indices = (zero_mask_indices[0][random_zero_indices], zero_mask_indices[1][random_zero_indices])
                         weight_mask.index_put_(selected_zero_mask_indices, torch.ones(num_to_prune, dtype=weight_mask.dtype, device=weights.device))
 
-
             if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
                 if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
                     weight_mask = module.weight_mask
@@ -158,7 +158,7 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     weight_mask[:] = new_weight_mask.view(-1, 1, 1, 1)
 
 
-def apply_pruning(model, amount, layer_type='fc'):
+def apply_pruning(model, amount, amount_conv, layer_type='fc'):
     for name, module in model.named_modules():
         # Prune fully connected layers (nn.Linear)
         if not name.startswith('features.') and isinstance(module, nn.Linear):
@@ -170,7 +170,7 @@ def apply_pruning(model, amount, layer_type='fc'):
             tprune.ln_structured(module, name='weight', amount=amount, n=1, dim=0)
 
 
-def erdos_renyi_pruning(model, amount, layer_type='fc'):
+def erdos_renyi_pruning(model, amount, amount_conv, layer_type='fc'):
     """
     Apply Erdos-Renyi based pruning to a tensor in a module.
 
@@ -195,7 +195,7 @@ def erdos_renyi_pruning(model, amount, layer_type='fc'):
     return module
 
 
-def apply_random_pruning(model, amount, layer_type='fc'):
+def apply_random_pruning(model, amount, amount_conv, layer_type='fc'):
     # Apply Erdős–Rényi random graph initialization
     for name, module in model.named_modules():
         if not name.startswith('features.') and isinstance(module, nn.Linear):
@@ -353,11 +353,11 @@ def main(args):
         monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
-        apply_pruning(model, args.sparsity, args.layer_type)
+        apply_pruning(model, args.sparsity, args.conv_sparsity, args.layer_type)
     elif args.pruning_type == 'manual':
-        apply_random_pruning(model, args.sparsity, args.layer_type)
+        apply_random_pruning(model, args.sparsity, args.conv_sparsity, args.layer_type)
     elif args.pruning_type == 'erdos':
-        erdos_renyi_pruning(model, args.sparsity, args.layer_type)
+        erdos_renyi_pruning(model, args.sparsity, args.conv_sparsity, args.layer_type)
 
     optimizer = AdamW(model.parameters(), lr=args.learning_rate)
     scheduler = CosineLRScheduler(optimizer, t_initial=args.epochs, cycle_limit=1, t_in_epochs=True)
@@ -391,8 +391,9 @@ def main(args):
         'learning_rate': args.learning_rate,
         'pruning_type': args.pruning_type,
         'final_sparsity': args.sparsity,
+        'conv_sparsity': args.conv_sparsity,
         'total_energy': '',
-        'dataset': 'MNIST',
+        'dataset': args.dataset,
         'stopped_at': None,
         'training_duration': None,
         'max_memory_allocated': 0,
