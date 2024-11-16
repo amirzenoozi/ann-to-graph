@@ -167,7 +167,7 @@ def apply_pruning(model, amount, amount_conv, layer_type='fc'):
         # Prune convolutional layers (nn.Conv2d)
         if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
             # Apply the mask to the bias if it exists
-            tprune.ln_structured(module, name='weight', amount=amount, n=1, dim=0)
+            tprune.ln_structured(module, name='weight', amount=amount_conv, n=1, dim=0)
 
 
 def erdos_renyi_pruning(model, amount, amount_conv, layer_type='fc'):
@@ -189,7 +189,7 @@ def erdos_renyi_pruning(model, amount, amount_conv, layer_type='fc'):
 
             # Apply Erdos-Renyi pruning for Conv2D layers
             if isinstance(module, nn.Conv2d) and layer_type == 'both':
-                ErdosRenyiPruningMethod.apply(module, name=name, p=amount)
+                ErdosRenyiPruningMethod.apply(module, name=name, p=amount_conv)
                 # Make sure the `weight` attribute exists after pruning
                 setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
     return module
@@ -202,7 +202,7 @@ def apply_random_pruning(model, amount, amount_conv, layer_type='fc'):
             tprune.random_unstructured(module, name='weight', amount=amount)
 
         if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
-            tprune.random_unstructured(module, name='weight', amount=amount)
+            tprune.random_unstructured(module, name='weight', amount=amount_conv)
 
 
 def remove_pruning(model):
@@ -634,7 +634,7 @@ def main(args):
         # print(f'Before pruning: {nonzero}/{total} ({nonzero / total:.2%} non-zero)')
 
         # Apply pruning
-        apply_pruning(model, args.sparsity)
+        apply_pruning(model, args.sparsity, args.conv_sparsity, args.layer_type)
         remove_pruning(model)
 
         # Debug: After pruning
