@@ -644,6 +644,8 @@ def main(args):
     print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
     print(f'Total Training Time: {total_training_time:.6f} seconds')
     print('=====================================')
+    print('Checkpoints saved in:', target_directory)
+    print('=====================================')
 
     # Save the test results to the training_info dictionary
     training_info['test_results'] = {
