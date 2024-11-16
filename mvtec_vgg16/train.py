@@ -128,7 +128,7 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                     not_pruned_indices = (mask_sums == 1).nonzero(as_tuple=True)[0]
                     not_pruned_weights = filter_sums[not_pruned_indices]
 
-                    num_to_prune = int(not_pruned_weights.numel() * 0.2)
+                    num_to_prune = int(not_pruned_weights.numel() * prune_percentage)
                     if num_to_prune > 0:
                         # Use absolute values to find the smallest elements
                         abs_weights = torch.abs(not_pruned_weights)
@@ -165,7 +165,7 @@ def apply_pruning(model, amount, layer_type='fc'):
         # Prune convolutional layers (nn.Conv2d)
         if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
             # Apply the mask to the bias if it exists
-            tprune.ln_structured(module, name='weight', amount=0.2, n=1, dim=0)
+            tprune.ln_structured(module, name='weight', amount=amount, n=1, dim=0)
 
 
 def erdos_renyi_pruning(model, amount, layer_type='fc'):
@@ -200,7 +200,7 @@ def apply_random_pruning(model, amount, layer_type='fc'):
             tprune.random_unstructured(module, name='weight', amount=amount)
 
         if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
-            tprune.random_unstructured(module, name='weight', amount=0.2)
+            tprune.random_unstructured(module, name='weight', amount=amount)
 
 
 def remove_pruning(model):
