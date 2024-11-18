@@ -2,6 +2,22 @@ import torch
 import timm
 import os
 
+def clean_state_dict(state_dict):
+    new_state_dict = {}
+    for key in state_dict:
+        # If we encounter 'weight_orig', apply the mask
+        if 'weight_orig' in key:
+            mask_key = key.replace('weight_orig', 'weight_mask')
+            if mask_key in state_dict:
+                # Apply the mask to the original weights
+                pruned_weight = state_dict[key] * state_dict[mask_key]
+                new_key = key.replace('weight_orig', 'weight')
+                new_state_dict[new_key] = pruned_weight
+        # Skip 'weight_mask' keys
+        elif 'weight_mask' not in key:
+            new_state_dict[key] = state_dict[key]
+    return new_state_dict
+
 # Function to count pruned filters in Conv2D layers
 def count_pruned_filters(model):
     pruned_filter_count = 0
@@ -28,13 +44,18 @@ def load_and_count_pruned_filters(model_path, arch='vgg16', num_classes=1, devic
     model = timm.create_model(arch, pretrained=False, num_classes=num_classes)
     model = model.to(device)
 
-    # Load the model checkpoint
-    if os.path.exists(model_path):
-        model.load_state_dict(torch.load(model_path, map_location=device))
+    # Load the checkpoint
+    checkpoint = torch.load(model_path, map_location=device)
+
+    # Clean the checkpoint state dict (apply pruning masks to original weights)
+    checkpoint_cleaned = clean_state_dict(checkpoint)
+
+    # Load the cleaned state_dict into the model
+    try:
+        model.load_state_dict(checkpoint_cleaned)
         print(f"Model loaded successfully from {model_path}")
-    else:
-        print(f"Model checkpoint not found at {model_path}")
-        return None, None
+    except RuntimeError as e:
+        print(f"Error loading model state_dict: {e}")
 
     # Count pruned filters
     pruned_filters, total_filters = count_pruned_filters(model)
