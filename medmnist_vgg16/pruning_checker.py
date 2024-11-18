@@ -43,12 +43,12 @@ def load_and_count_pruned_filters(model_path, arch='vgg16', num_classes=1, devic
 
 if __name__ == "__main__":
     base_dir = "/data/users/adouzandehzenoozi/AnnToGraph"
-    folder = "Dataset-vis_a__Model-vgg16__Sparsity-80__Pruning-ErdosRenyi__2024-11-17_01-47-19"
+    folder = "Dataset-bloodmnist__Model-vgg16__Sparsity-80__Pruning-ErdosRenyi__2024-11-16_18-43-40"
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
-    # pruned_filters_1, total_filters_1 = load_and_count_pruned_filters(f'{base_dir}/{folder}/model_epoch_50_compressed.pth', arch='vgg16', num_classes=8, device=device)
-    # print("============= Compressed Model =============")
-    # print(f"Pruned Filters: {pruned_filters_1}, Total Filters: {total_filters_1}")
+    pruned_filters_1, total_filters_1 = load_and_count_pruned_filters(f'{base_dir}/{folder}/model_epoch_50_compressed.pth', arch='vgg16', num_classes=8, device=device)
+    print("============= Compressed Model =============")
+    print(f"Pruned Filters: {pruned_filters_1}, Total Filters: {total_filters_1}")
 
 
     pruned_filters_2, total_filters_2 = load_and_count_pruned_filters(f'{base_dir}/{folder}/model_epoch_50.pth', arch='vgg16', num_classes=8, device=device)
