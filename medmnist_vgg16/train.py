@@ -51,7 +51,7 @@ def parse_args():
 def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
     with torch.no_grad():
         for name, module in model.named_modules():
-            if not name.startswith('features.') and isinstance(module, nn.Linear):
+            if not ['features.', 'conv'] in name and isinstance(module, nn.Linear):
                 if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
                     # Access weight_mask and weight_orig
                     weight_mask = module.weight_mask
@@ -110,7 +110,7 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
                         selected_zero_mask_indices = (zero_mask_indices[0][random_zero_indices], zero_mask_indices[1][random_zero_indices])
                         weight_mask.index_put_(selected_zero_mask_indices, torch.ones(num_to_prune, dtype=weight_mask.dtype, device=weights.device))
 
-            if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
+            if ['features.', 'conv'] in name and isinstance(module, nn.Conv2d) and layer_type == 'both':
                 if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
                     weight_mask = module.weight_mask
                     weight_orig = module.weight_orig
@@ -161,11 +161,11 @@ def modify_weights_mocanu(model, prune_percentage=0.2, layer_type='fc'):
 def apply_pruning(model, amount, amount_conv, layer_type='fc'):
     for name, module in model.named_modules():
         # Prune fully connected layers (nn.Linear)
-        if not name.startswith('features.') and isinstance(module, nn.Linear):
+        if not ['features.', 'conv'] in name and isinstance(module, nn.Linear):
             tprune.l1_unstructured(module, name='weight', amount=amount)
 
         # Prune convolutional layers (nn.Conv2d)
-        if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
+        if ['features.', 'conv'] in name and isinstance(module, nn.Conv2d) and layer_type == 'both':
             # Apply the mask to the bias if it exists
             tprune.ln_structured(module, name='weight', amount=amount_conv, n=1, dim=0)
 
@@ -198,10 +198,10 @@ def erdos_renyi_pruning(model, amount, amount_conv, layer_type='fc'):
 def apply_random_pruning(model, amount, amount_conv, layer_type='fc'):
     # Apply Erdős–Rényi random graph initialization
     for name, module in model.named_modules():
-        if not name.startswith('features.') and isinstance(module, nn.Linear):
+        if not ['features.', 'conv'] in name and isinstance(module, nn.Linear):
             tprune.random_unstructured(module, name='weight', amount=amount)
 
-        if name.startswith('features.') and isinstance(module, nn.Conv2d) and layer_type == 'both':
+        if ['features.', 'conv'] in name and isinstance(module, nn.Conv2d) and layer_type == 'both':
             tprune.random_unstructured(module, name='weight', amount=amount_conv)
 
 
