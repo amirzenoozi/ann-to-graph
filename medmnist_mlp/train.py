@@ -26,7 +26,7 @@ from early_stopping import EarlyStopping
 torch.manual_seed(42)
 
 # Hyperparameters
-input_size = 28 * 28
+input_size = 224 * 224
 hidden_size = 16
 output_size = 10 # The Number of MNIST Dataset Classes
 learning_rate = 0.001
