@@ -25,15 +25,6 @@ from early_stopping import EarlyStopping
 # Set random seed for reproducibility
 torch.manual_seed(42)
 
-# Hyperparameters
-input_size = 224 * 224
-hidden_size = 16
-output_size = 10 # The Number of MNIST Dataset Classes
-learning_rate = 0.001
-batch_size = 4
-epochs = 5
-final_sparsity = 0.5
-
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
 
@@ -224,6 +215,7 @@ def main(args):
     info = INFO[args.dataset]
     task, in_channel, num_classes = info['task'], info['n_channels'], len(info['label'])
     DataClass = getattr(medmnist, info['python_class'])
+    input_size = 224 * 224 * in_channel
 
     total_padding = max(0, 224 - 28)
     padding_left, padding_top = total_padding // 2, total_padding // 2
