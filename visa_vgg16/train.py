@@ -15,7 +15,7 @@ from timm.optim import AdamW
 from timm.scheduler import CosineLRScheduler
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
-from sklearn.metrics import precision_score, recall_score, f1_score
+from sklearn.metrics import precision_score, recall_score, f1_score, roc_auc_score
 from torch.utils.data import DataLoader
 from torchvision import transforms
 from torch.multiprocessing import freeze_support
@@ -590,7 +590,7 @@ def main(args):
     total_test = 0
     all_labels_test = []
     all_predictions_test = []
-
+    all_probs_test = []
     total_inference_time = 0
     total_inference_energy = 0
     num_batches = 0
@@ -625,6 +625,10 @@ def main(args):
             all_labels_test.extend(labels.cpu().numpy())
             all_predictions_test.extend(preds.cpu().numpy())
 
+            # Store probabilities for AUROC
+            probs = torch.softmax(outputs, dim=1)
+            all_probs_test.extend(probs.cpu().numpy()[:, 1])
+
     # Calculate average inference time per batch
     avg_inference_time_per_batch = total_inference_time / num_batches
     avg_inference_energy_per_batch = total_inference_energy / num_batches
@@ -635,6 +639,7 @@ def main(args):
     test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
     test_recall = recall_score(all_labels_test, all_predictions_test, average='macro')
     test_f1 = f1_score(all_labels_test, all_predictions_test, average='macro')
+    auroc_segm = roc_auc_score(all_labels_test, all_probs_test)
 
     print('=====================================')
     print('Test Results:')
@@ -642,6 +647,7 @@ def main(args):
     print(f'Test Precision: {test_precision:.4f}')
     print(f'Test Recall: {test_recall:.4f}')
     print(f'Test F1 Score: {test_f1:.4f}')
+    print(f'Test AUROC-segm: {auroc_segm:.4f}')
     print(f'Total Inference Time: {total_inference_time:.6f} seconds')
     print(f'Total Inference Energy: {total_inference_energy:.6f} J')
     print(f'Total Number of Batches: {num_batches}')
