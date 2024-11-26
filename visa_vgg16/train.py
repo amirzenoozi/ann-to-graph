@@ -6,6 +6,7 @@ import json
 import time
 import timm
 
+import numpy as np
 import torch.nn as nn
 import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
@@ -605,6 +606,7 @@ def main(args):
 
             start_time = time.time()
             outputs = test_model(inputs)
+            probs = torch.sigmoid(outputs)
             end_time = time.time()
 
             if device != torch.device('cpu'):
@@ -629,6 +631,10 @@ def main(args):
             probs = torch.softmax(outputs, dim=1)
             all_probs_test.extend(probs.cpu().numpy()[:, 1])
 
+    # Convert lists to numpy arrays
+    all_labels_test = np.array(all_labels_test)
+    all_probs_test = np.array(all_probs_test)
+
     # Calculate average inference time per batch
     avg_inference_time_per_batch = total_inference_time / num_batches
     avg_inference_energy_per_batch = total_inference_energy / num_batches
@@ -639,7 +645,7 @@ def main(args):
     test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
     test_recall = recall_score(all_labels_test, all_predictions_test, average='macro')
     test_f1 = f1_score(all_labels_test, all_predictions_test, average='macro')
-    auroc_segm = roc_auc_score(all_labels_test, all_probs_test)
+    auroc_segm = roc_auc_score(all_labels_test, all_probs_test, multi_class='ovr')
 
     print('=====================================')
     print('Test Results:')

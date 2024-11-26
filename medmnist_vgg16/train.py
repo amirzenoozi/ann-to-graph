@@ -766,6 +766,7 @@ def main(args):
 
             start_time = time.time()
             outputs = test_model(inputs)
+            probs = torch.softmax(outputs, dim=1).cpu().detach().numpy()
             # Apply sigmoid for multi-label binary-class tasks
             if task == 'multi-label, binary-class':
                 outputs = torch.sigmoid(outputs)
@@ -811,7 +812,7 @@ def main(args):
     test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
     test_recall = recall_score(all_labels_test, all_predictions_test, average='macro')
     test_f1 = f1_score(all_labels_test, all_predictions_test, average='macro')
-    auroc_segm = roc_auc_score(all_labels_test, all_probs_test)
+    auroc_segm = roc_auc_score(all_labels_test, all_probs_test, multi_class='ovr')
 
     print('=====================================')
     print('Test Results:')
