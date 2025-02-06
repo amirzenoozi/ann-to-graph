@@ -647,6 +647,7 @@ def main(args):
     generate_metrics_plot(train_precisions, val_precisions, target_directory, 'training_precision_plot.png', training_info['stopped_at'])
     generate_metrics_plot(train_recalls, val_recalls, target_directory, 'training_recall_plot.png', training_info['stopped_at'])
     generate_metrics_plot(train_f1s, val_f1s, target_directory, 'training_f1_plot.png', training_info['stopped_at'])
+    generate_metrics_plot(train_flps, val_flps, target_directory, 'training_flop_plot.png', training_info['stopped_at'])
 
     with open(os.path.join(target_directory, 'model.json'), 'w') as file:
         json.dump(training_info, file, indent=4)
