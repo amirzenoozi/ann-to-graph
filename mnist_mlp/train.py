@@ -4,6 +4,7 @@ import pathlib
 import torch
 import json
 import time
+import torchprofile
 
 import torch.nn as nn
 import torch.optim as optim
@@ -198,7 +199,9 @@ def generate_metrics_plot(train, val, target_directory, filename, early_stopping
                      verticalalignment='top')
 
     plt.tight_layout()
-    plt.savefig(os.path.join(target_directory, filename))
+    plt.savefig(os.path.join(target_directory, filename), format='jpg', bbox_inches='tight')
+    plt.savefig(os.path.join(target_directory, filename), format='eps', bbox_inches='tight')
+    plt.savefig(os.path.join(target_directory, filename), format='pdf', bbox_inches='tight')
     # plt.show()
 
 
@@ -211,6 +214,14 @@ def count_nonzero_weights(model):
                 nonzero_params += torch.sum(module.weight_mask == 0).item()
                 total_params += module.weight_mask.numel()
     return nonzero_params, total_params
+
+
+def count_flops(model, inputs):
+    # This function will simulate FLOPs measurement
+    # It should ideally track the operations during the forward pass
+    # We will use torchprofile or similar library to get this information
+    flops = torchprofile.profile_macs(model, inputs)
+    return flops
 
 
 def main(args):
@@ -300,7 +311,12 @@ def main(args):
     val_f1s = []
     epoch_memory_allocated = []
 
+    # FLOPs tracking
+    train_flps = []
+    val_flps = []
+
     # Training loop
+    epoch_flops = 0
     total_training_time = 0
     total_training_energy = 0
     monitor.begin_window("training")
@@ -330,6 +346,10 @@ def main(args):
             optimizer.step()
             total_loss += loss.item()
 
+            # Measure FLOPs for the forward pass
+            flops = count_flops(model, inputs)
+            epoch_flops += flops
+
             _, predicted = torch.max(outputs.data, 1)
             total_train += labels.size(0)
             correct_train += (predicted == labels).sum().item()
@@ -341,6 +361,7 @@ def main(args):
         # End timer for the current epoch
         epoch_training_time = time.time() - epoch_start_time
         total_training_time += epoch_training_time
+        train_flps.append(epoch_flops)
 
         # End energy for the current epoch
         measurement = monitor.end_window("epoch")
@@ -367,10 +388,16 @@ def main(args):
         total_val = 0
         all_labels_val = []
         all_predictions_val = []
+        epoch_val_flops = 0
 
         for inputs, labels in val_loader:
             inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(-1, input_size)
+
+            # Measure FLOPs for the forward pass
+            flops = count_flops(model, inputs)
+            epoch_val_flops += flops
+
             outputs = model(inputs)
             loss = criterion(outputs, labels)
             val_loss += loss.item()
@@ -385,6 +412,7 @@ def main(args):
 
         avg_val_loss = val_loss / len(val_loader)
         val_losses.append(avg_val_loss)
+        val_flps.append(epoch_val_flops)
 
         val_accuracy = 100 * correct_val / total_val
         val_accuracies.append(val_accuracy)
@@ -502,15 +530,23 @@ def main(args):
     total_test = 0
     all_labels_test = []
     all_predictions_test = []
+    test_flps = []
 
     total_inference_time = 0
     total_inference_energy = 0
     num_batches = 0
 
+    # FLOPs measurement for testing
+    total_test_flops = 0
+
     with torch.no_grad():  # No need to calculate gradients during testing
         for inputs, labels in test_loader:
             inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(-1, input_size)
+
+            # Measure FLOPs for the forward pass
+            flops = count_flops(test_model, inputs)
+            total_test_flops += flops
 
             monitor.begin_window("inference")
             start_time = time.time()
@@ -530,6 +566,9 @@ def main(args):
             # Store labels and predictions for metrics calculation
             all_labels_test.extend(labels.cpu().numpy())
             all_predictions_test.extend(predicted.cpu().numpy())
+
+    # Store FLOPs for the test phase
+    test_flps.append(total_test_flops)
 
     # Calculate average inference time per batch
     avg_inference_time_per_batch = total_inference_time / num_batches
@@ -554,6 +593,7 @@ def main(args):
     print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
     print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
     print(f'Total Training Time: {total_training_time:.6f} seconds')
+    print(f'Average Test FLOPs: {total_test_flops / total_test}')
     print('=====================================')
 
     # Save the test results to the training_info dictionary
@@ -568,6 +608,7 @@ def main(args):
         'avg_inference_time_per_batch': avg_inference_time_per_batch,
         'avg_inference_energy_per_batch': avg_inference_energy_per_batch,
         'total_training_time': total_training_time,
+        'avg_test_flops': (total_test_flops / total_test),
     }
 
     # Save the training plot metrics
