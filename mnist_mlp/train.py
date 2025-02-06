@@ -266,7 +266,7 @@ def main(args):
 
     # Load MNIST dataset
     transform = transforms.Compose([transforms.Grayscale(), transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))])
-    dataset = datasets.MNIST(root=args.data_dir, train=True, download=False, transform=transform)
+    dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
 
     # Split dataset into training and validation sets
     train_size = int(0.8 * len(dataset))
