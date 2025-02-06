@@ -175,10 +175,17 @@ def apply_random_pruning(model, amount, filter_layers=False):
                 tprune.random_unstructured(module, name='weight', amount=amount)
 
 
-def remove_pruning(model):
+def remove_pruning(model, filter_layers=False):
+    layer_names = [name for name, module in model.named_modules() if isinstance(module, nn.Linear)]
+    if filter_layers:
+        ignored_layers_name = [layer_names[0], layer_names[-1]]
+    else:
+        ignored_layers_name = []
+
     for name, module in model.named_modules():
         if isinstance(module, nn.Linear):
-            tprune.remove(module, 'weight')
+            if name not in ignored_layers_name:
+                tprune.remove(module, 'weight')
 
 
 def clean_state_dict(state_dict):
@@ -508,7 +515,7 @@ def main(args):
 
     # Remove the pruning reparametrizations to make the model explicitly sparse
     if args.pruning_type in ['manual', 'before']:
-        remove_pruning(model)
+        remove_pruning(model, args.layer_wise)
 
     if args.pruning_type == 'after':
         # Load the best model before pruning
@@ -520,8 +527,8 @@ def main(args):
         # print(f'Before pruning: {nonzero}/{total} ({nonzero / total:.2%} non-zero)')
 
         # Apply pruning
-        apply_pruning(model, args.sparsity)
-        remove_pruning(model)
+        apply_pruning(model, args.sparsity, args.layer_wise)
+        remove_pruning(model, args.layer_wise)
 
         # Debug: After pruning
         # nonzero, total = count_nonzero_weights(model)
