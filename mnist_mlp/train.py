@@ -46,69 +46,77 @@ def parse_args():
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
+    parser.add_argument('-W', '--layer_wise', type=bool, default=False, help='Apply pruning layer-wise: Default is False')
 
     return parser.parse_args()
 
 
-def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
+def modify_weights_mocanu(model, sparsity, prune_percentage=0.2, filter_layers=False):
+    layer_names = [name for name, module in model.named_modules() if isinstance(module, nn.Linear)]
+    if filter_layers:
+        ignored_layers_name = [layer_names[0], layer_names[-1]]
+    else:
+        ignored_layers_name = []
+
     with torch.no_grad():
         for name, module in model.named_modules():
             if isinstance(module, nn.Linear):
-                if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
-                    # Access weight_mask and weight_orig
-                    weight_mask = module.weight_mask
-                    weight_orig = module.weight_orig
-                    weights = module.weight
+                if name not in ignored_layers_name:
+                    if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
+                        # Access weight_mask and weight_orig
+                        weight_mask = module.weight_mask
+                        weight_orig = module.weight_orig
+                        weights = module.weight
 
-                    # Get the device of the weight tensor
-                    device = weights.device
+                        # Get the device of the weight tensor
+                        device = weights.device
 
-                    not_pruned_indices = (weight_mask == 1).nonzero(as_tuple=True)
-                    not_pruned_weights = weight_orig[not_pruned_indices]
+                        not_pruned_indices = (weight_mask == 1).nonzero(as_tuple=True)
+                        not_pruned_weights = weight_orig[not_pruned_indices]
 
-                    num_to_prune = int(not_pruned_weights.numel() * prune_percentage)
-                    positive_num = num_to_prune // 2
-                    negative_num = num_to_prune - positive_num
+                        num_to_prune = int(not_pruned_weights.numel() * prune_percentage)
+                        positive_num = num_to_prune // 2
+                        negative_num = num_to_prune - positive_num
 
-                    if num_to_prune > 0:
-                        positive_weights = not_pruned_weights[not_pruned_weights > 0]
-                        if positive_weights.numel() > 0:
-                            positive_num = min(positive_num, positive_weights.numel())
-                            pos_indices = (not_pruned_weights > 0).nonzero(as_tuple=True)[0].to(device)
-                            smallest_pos_indices = pos_indices[torch.topk(positive_weights, positive_num, largest=False).indices].to(device)
-                        else:
-                            smallest_pos_indices = torch.tensor([], dtype=torch.long, device=device)
+                        if num_to_prune > 0:
+                            positive_weights = not_pruned_weights[not_pruned_weights > 0]
+                            if positive_weights.numel() > 0:
+                                positive_num = min(positive_num, positive_weights.numel())
+                                pos_indices = (not_pruned_weights > 0).nonzero(as_tuple=True)[0].to(device)
+                                smallest_pos_indices = pos_indices[torch.topk(positive_weights, positive_num, largest=False).indices].to(device)
+                            else:
+                                smallest_pos_indices = torch.tensor([], dtype=torch.long, device=device)
 
-                        negative_weights = not_pruned_weights[not_pruned_weights < 0]
-                        if negative_weights.numel() > 0:
-                            negative_num = min(negative_num, negative_weights.numel())
-                            neg_indices = (not_pruned_weights < 0).nonzero(as_tuple=True)[0].to(device)
-                            largest_neg_indices = neg_indices[torch.topk(negative_weights, negative_num, largest=True).indices].to(device)
-                        else:
-                            largest_neg_indices = torch.tensor([], dtype=torch.long, device=device)
+                            negative_weights = not_pruned_weights[not_pruned_weights < 0]
+                            if negative_weights.numel() > 0:
+                                negative_num = min(negative_num, negative_weights.numel())
+                                neg_indices = (not_pruned_weights < 0).nonzero(as_tuple=True)[0].to(device)
+                                largest_neg_indices = neg_indices[torch.topk(negative_weights, negative_num, largest=True).indices].to(device)
+                            else:
+                                largest_neg_indices = torch.tensor([], dtype=torch.long, device=device)
 
-                    random_positive_weights = torch.randn(positive_num, device=device)
-                    random_negative_weights = -torch.randn(negative_num, device=device)
+                        random_positive_weights = torch.randn(positive_num, device=device)
+                        random_negative_weights = -torch.randn(negative_num, device=device)
 
-                    prune_indices = torch.cat((smallest_pos_indices, largest_neg_indices))
-                    random_weights = torch.cat((random_positive_weights, random_negative_weights))
+                        prune_indices = torch.cat((smallest_pos_indices, largest_neg_indices))
+                        random_weights = torch.cat((random_positive_weights, random_negative_weights))
 
-                    if prune_indices.numel() > 0:
-                        row_indices = not_pruned_indices[0][prune_indices]
-                        col_indices = not_pruned_indices[1][prune_indices]
+                        if prune_indices.numel() > 0:
+                            row_indices = not_pruned_indices[0][prune_indices]
+                            col_indices = not_pruned_indices[1][prune_indices]
 
-                        # Remove the smallest weights that we found
-                        weight_mask.index_put_((row_indices, col_indices), torch.zeros_like(row_indices, dtype=weight_mask.dtype, device=device))
+                            # Remove the smallest weights that we found
+                            weight_mask.index_put_((row_indices, col_indices), torch.zeros_like(row_indices, dtype=weight_mask.dtype, device=device))
 
-                    # Generate new connections
-                    zero_mask_indices = (weight_mask == 0).nonzero(as_tuple=True)
-                    if len(zero_mask_indices[0]) >= num_to_prune:
-                        random_zero_indices = torch.randperm(len(zero_mask_indices[0]))[:num_to_prune]
-                        selected_zero_mask_indices = (zero_mask_indices[0][random_zero_indices], zero_mask_indices[1][random_zero_indices])
-                        weight_mask.index_put_(selected_zero_mask_indices, torch.ones(num_to_prune, dtype=weight_mask.dtype, device=device))
+                        # Generate new connections
+                        zero_mask_indices = (weight_mask == 0).nonzero(as_tuple=True)
+                        if len(zero_mask_indices[0]) >= num_to_prune:
+                            random_zero_indices = torch.randperm(len(zero_mask_indices[0]))[:num_to_prune]
+                            selected_zero_mask_indices = (zero_mask_indices[0][random_zero_indices], zero_mask_indices[1][random_zero_indices])
+                            weight_mask.index_put_(selected_zero_mask_indices, torch.ones(num_to_prune, dtype=weight_mask.dtype, device=device))
 
 
-                    # if name == 'fc3':
+                        # if name == 'fc3':
                     #     print(positive_num, negative_num)
                     #     print(positive_weights)
                     #     print(negative_weights)
@@ -116,13 +124,20 @@ def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
                     #     print(row_indices, col_indices)
 
 
-def apply_pruning(model, amount):
+def apply_pruning(model, amount, filter_layers=False):
+    layer_names = [name for name, module in model.named_modules() if isinstance(module, nn.Linear)]
+    if filter_layers:
+        ignored_layers_name = [layer_names[0], layer_names[-1]]
+    else:
+        ignored_layers_name = []
+
     for name, module in model.named_modules():
         if isinstance(module, nn.Linear):
-            tprune.l1_unstructured(module, name='weight', amount=amount)
+            if name not in ignored_layers_name:
+                tprune.l1_unstructured(module, name='weight', amount=amount)
 
 
-def erdos_renyi_pruning(model, amount):
+def erdos_renyi_pruning(model, amount, filter_layers=False):
     """
     Apply Erdos-Renyi based pruning to a tensor in a module.
 
@@ -130,21 +145,34 @@ def erdos_renyi_pruning(model, amount):
         module (nn.Module): The module containing the tensor to prune.
         p (float): The target sparsity level, a probability of pruning a given connection.
     """
+    layer_names = [name for name, module in model.named_modules() if isinstance(module, nn.Linear)]
+    if filter_layers:
+        ignored_layers_name = [layer_names[0], layer_names[-1]]
+    else:
+        ignored_layers_name = []
+
     name = 'weight'
     with torch.no_grad():
         for layer_name, module in model.named_modules():
             if isinstance(module, nn.Linear):
-                ErdosRenyiPruningMethod.apply(module, name=name, p=amount)
-                # Make sure the `weight` attribute exists after pruning
-                setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
+                if layer_name not in ignored_layers_name:
+                    ErdosRenyiPruningMethod.apply(module, name=name, p=amount)
+                    # Make sure the `weight` attribute exists after pruning
+                    setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
     return module
 
 
-def apply_random_pruning(model, amount):
+def apply_random_pruning(model, amount, filter_layers=False):
+    layer_names = [name for name, module in model.named_modules() if isinstance(module, nn.Linear)]
+    if filter_layers:
+        ignored_layers_name = [layer_names[0], layer_names[-1]]
+    else:
+        ignored_layers_name = []
     # Apply Erdős–Rényi random graph initialization
     for name, module in model.named_modules():
         if isinstance(module, nn.Linear):
-            tprune.random_unstructured(module, name='weight', amount=amount)
+            if name not in ignored_layers_name:
+                tprune.random_unstructured(module, name='weight', amount=amount)
 
 
 def remove_pruning(model):
@@ -249,11 +277,11 @@ def main(args):
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
-        apply_pruning(model, args.sparsity)
+        apply_pruning(model, args.sparsity, args.layer_wise)
     elif args.pruning_type == 'manual':
-        apply_random_pruning(model, args.sparsity)
+        apply_random_pruning(model, args.sparsity, args.layer_wise)
     elif args.pruning_type == 'erdos':
-        erdos_renyi_pruning(model, args.sparsity)
+        erdos_renyi_pruning(model, args.sparsity, args.layer_wise)
 
     # debug: Number of non-zero weights before training
     # nonzero, total = count_nonzero_weights(model)
@@ -328,7 +356,7 @@ def main(args):
 
         # Calculate current sparsity level based on schedule
         if args.pruning_type == 'manual' or args.pruning_type == 'erdos':
-            modify_weights_mocanu(model, args.sparsity, 0.2)
+            modify_weights_mocanu(model, args.sparsity, 0.2, args.layer_wise)
 
         total_loss = 0
         correct_train = 0
