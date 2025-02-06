@@ -233,7 +233,8 @@ def main(args):
     test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
 
     # Initialize the model, loss function, and optimizer
-    model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
+    model_normal = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
+    model = torch.ao.quantization.quantize_dynamic(model_normal, {torch.nn.Linear}, dtype=torch.qint8)
     # model = SetMLP(input_size, output_size).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
@@ -476,7 +477,8 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
+    test_model_normal = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
+    test_model = torch.ao.quantization.quantize_dynamic(test_model_normal, {torch.nn.Linear}, dtype=torch.qint8)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
     #     try:
     #         print("Loading the best model")
