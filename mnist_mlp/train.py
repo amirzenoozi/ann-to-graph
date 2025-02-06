@@ -623,6 +623,8 @@ def main(args):
     print(f'Total Training Time: {total_training_time:.6f} seconds')
     print(f'Average Test FLOPs: {total_test_flops / total_test}')
     print('=====================================')
+    print('Checkpoints saved in:', target_directory)
+    print('=====================================')
 
     # Save the test results to the training_info dictionary
     training_info['test_results'] = {
