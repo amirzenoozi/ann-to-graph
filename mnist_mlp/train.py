@@ -215,6 +215,7 @@ def clean_state_dict(state_dict):
         # Skip 'weight_mask' keys
         elif 'weight_mask' not in key:
             new_state_dict[key] = state_dict[key]
+    return new_state_dict
 
 
 def generate_metrics_plot(train, val, target_directory, filename, early_stopping_epoch=None):
@@ -570,7 +571,7 @@ def main(args):
         print("Loading the last saved model")
         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
 
-    test_model.load_state_dict(cleaned_state_dict)
+    test_model.load_state_dict(clean_state_dict(cleaned_state_dict))
     # torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     test_model.eval()
     correct_test = 0
