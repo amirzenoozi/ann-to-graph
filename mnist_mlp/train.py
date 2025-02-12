@@ -188,7 +188,7 @@ def remove_pruning(model, filter_layers=False):
                 tprune.remove(module, 'weight')
 
 
-def clean_state_dict(state_dict):
+def clean_state_dict_last_version(state_dict):
     new_state_dict = {}
     for key in state_dict:
         # If we encounter 'weight_orig', apply the mask
@@ -203,6 +203,18 @@ def clean_state_dict(state_dict):
         elif 'weight_mask' not in key:
             new_state_dict[key] = state_dict[key]
     return new_state_dict
+
+
+def clean_state_dict(state_dict):
+    new_state_dict = {}
+    for key in state_dict:
+        # Replace 'weight_orig' with 'weight'
+        if 'weight_orig' in key:
+            new_key = key.replace('weight_orig', 'weight')
+            new_state_dict[new_key] = state_dict[key]
+        # Skip 'weight_mask' keys
+        elif 'weight_mask' not in key:
+            new_state_dict[key] = state_dict[key]
 
 
 def generate_metrics_plot(train, val, target_directory, filename, early_stopping_epoch=None):
