@@ -122,8 +122,6 @@ def modify_weights_mocanu(model, sparsity, prune_percentage=0.2, filter_layers=F
                     #     print(negative_weights)
                     #     print(weight_orig)
                     #     print(row_indices, col_indices)
-                else:
-                    print(f'Ignoring {name} layer for pruning')
 
 
 def apply_pruning(model, amount, filter_layers=False):
@@ -137,8 +135,6 @@ def apply_pruning(model, amount, filter_layers=False):
         if isinstance(module, nn.Linear):
             if name not in ignored_layers_name:
                 tprune.l1_unstructured(module, name='weight', amount=amount)
-            else:
-                print(f'Ignoring {name} layer for pruning')
 
 
 def erdos_renyi_pruning(model, amount, filter_layers=False):
@@ -163,8 +159,6 @@ def erdos_renyi_pruning(model, amount, filter_layers=False):
                     ErdosRenyiPruningMethod.apply(module, name=name, p=amount)
                     # Make sure the `weight` attribute exists after pruning
                     setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
-                else:
-                    print(f'Ignoring {layer_name} layer for pruning')
     return module
 
 
@@ -179,8 +173,6 @@ def apply_random_pruning(model, amount, filter_layers=False):
         if isinstance(module, nn.Linear):
             if name not in ignored_layers_name:
                 tprune.random_unstructured(module, name='weight', amount=amount)
-            else:
-                print(f'Ignoring {name} layer for pruning')
 
 
 def remove_pruning(model, filter_layers=False):
