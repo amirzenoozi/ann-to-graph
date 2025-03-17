@@ -46,14 +46,14 @@ def parse_args():
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
-    parser.add_argument('-W', '--layer_wise', type=bool, default=False, help='Apply pruning layer-wise: Default is False')
+    parser.add_argument('-W', '--layer_wise', type=int, default=0, help='Apply pruning layer-wise: Default is 0', choices=[0, 1])
 
     return parser.parse_args()
 
 
 def modify_weights_mocanu(model, sparsity, prune_percentage=0.2, filter_layers=False):
     layer_names = [name for name, module in model.named_modules() if isinstance(module, nn.Linear)]
-    if filter_layers:
+    if bool(filter_layers):
         ignored_layers_name = [layer_names[0], layer_names[-1]]
     else:
         ignored_layers_name = []
@@ -126,7 +126,7 @@ def modify_weights_mocanu(model, sparsity, prune_percentage=0.2, filter_layers=F
 
 def apply_pruning(model, amount, filter_layers=False):
     layer_names = [name for name, module in model.named_modules() if isinstance(module, nn.Linear)]
-    if filter_layers:
+    if bool(filter_layers):
         ignored_layers_name = [layer_names[0], layer_names[-1]]
     else:
         ignored_layers_name = []
@@ -146,7 +146,7 @@ def erdos_renyi_pruning(model, amount, filter_layers=False):
         p (float): The target sparsity level, a probability of pruning a given connection.
     """
     layer_names = [name for name, module in model.named_modules() if isinstance(module, nn.Linear)]
-    if filter_layers:
+    if bool(filter_layers):
         ignored_layers_name = [layer_names[0], layer_names[-1]]
     else:
         ignored_layers_name = []
@@ -164,7 +164,7 @@ def erdos_renyi_pruning(model, amount, filter_layers=False):
 
 def apply_random_pruning(model, amount, filter_layers=False):
     layer_names = [name for name, module in model.named_modules() if isinstance(module, nn.Linear)]
-    if filter_layers:
+    if bool(filter_layers):
         ignored_layers_name = [layer_names[0], layer_names[-1]]
     else:
         ignored_layers_name = []
@@ -177,7 +177,7 @@ def apply_random_pruning(model, amount, filter_layers=False):
 
 def remove_pruning(model, filter_layers=False):
     layer_names = [name for name, module in model.named_modules() if isinstance(module, nn.Linear)]
-    if filter_layers:
+    if bool(filter_layers):
         ignored_layers_name = [layer_names[0], layer_names[-1]]
     else:
         ignored_layers_name = []
@@ -571,7 +571,7 @@ def main(args):
         print("Loading the last saved model")
         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
 
-    test_model.load_state_dict(clean_state_dict_last_version(cleaned_state_dict))
+    test_model.load_state_dict(clean_state_dict(cleaned_state_dict))
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     test_model.eval()
     correct_test = 0
