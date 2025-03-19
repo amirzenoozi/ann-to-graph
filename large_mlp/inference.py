@@ -25,6 +25,7 @@ def parse_args():
     desc = "PyTorch Model Inference"
     parser = argparse.ArgumentParser(description=desc)
     parser.add_argument('-M', '--model_path', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
+    parser.add_argument('-D', '--device', choices=['cpu', 'cuda'], default='cuda', help='Device to use: cpu or cuda')
 
     return parser.parse_args()
 
@@ -56,7 +57,8 @@ def clean_state_dict(state_dict):
 
 def main(args):
     # Check if GPU is available
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    #device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    device = torch.device(args.device)
     print(f'Using device: {device}')
 
     # Load MNIST dataset
