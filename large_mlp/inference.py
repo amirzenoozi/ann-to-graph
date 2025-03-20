@@ -63,7 +63,7 @@ def main(args):
 
     # Load MNIST dataset
     transform = transforms.Compose([transforms.Grayscale(), transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))])
-    dataset = datasets.MNIST(root='./dataset', train=True, download=False, transform=transform)
+    dataset = datasets.MNIST(root='./dataset', train=True, download=True, transform=transform)
     monitor = ZeusMonitor(gpu_indices=[0])
 
     # Split dataset into training and validation sets
