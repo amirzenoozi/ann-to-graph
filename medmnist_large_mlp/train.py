@@ -5,12 +5,14 @@ import torch
 import json
 import time
 import torchprofile
+import medmnist
 
 import torch.nn as nn
 import torch.optim as optim
 import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
 
+from medmnist import INFO
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
@@ -297,19 +299,31 @@ def main(args):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
 
-    # Load MNIST dataset
-    transform = transforms.Compose([transforms.Grayscale(), transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))])
-    dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
+    # Extract the dataset and its metadata
+    info = INFO[args.dataset]
+    task, in_channel, num_classes = info['task'], info['n_channels'], len(info['label'])
+    DataClass = getattr(medmnist, info['python_class'])
+    input_size = 224 * 224 * in_channel
 
-    # Split dataset into training and validation sets
-    train_size = int(0.8 * len(dataset))
-    val_size = int((len(dataset) - train_size) / 2)
-    test_size = len(dataset) - train_size - val_size
-    train_dataset, val_dataset, test_dataset = random_split(dataset, [train_size, val_size, test_size])
+    total_padding = max(0, 224 - 28)
+    padding_left, padding_top = total_padding // 2, total_padding // 2
+    padding_right, padding_bottom = total_padding - padding_left, total_padding - padding_top
 
-    train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=2)
-    val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
-    test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
+    data_transform = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant')
+    ])
+
+    # Create the datasets
+    train_dataset = DataClass(split='train', transform=data_transform, download=True, as_rgb=True, size=224, root=args.data_dir)
+    val_dataset = DataClass(split='val', transform=data_transform, download=True, as_rgb=True, size=224, root=args.data_dir)
+    test_dataset = DataClass(split='test', transform=data_transform, download=True, as_rgb=True, size=224, root=args.data_dir)
+
+    # Create the dataloaders
+    train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=4)
+    val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4)
+    test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4)
 
     # Initialize the model, loss function, and optimizer
     model = SetMLP(input_size, output_size).to(device)

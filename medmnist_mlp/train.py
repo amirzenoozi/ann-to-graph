@@ -19,7 +19,7 @@ from torch.utils.data import DataLoader, random_split
 from torchvision import datasets, transforms
 from torch.multiprocessing import freeze_support
 from erdos_renyi_pruning import ErdosRenyiPruningMethod
-from model import SetMLP
+from model import DynamicSparseMLP
 from early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
@@ -252,6 +252,7 @@ def main(args):
     task, in_channel, num_classes = info['task'], info['n_channels'], len(info['label'])
     DataClass = getattr(medmnist, info['python_class'])
     input_size = 224 * 224 * in_channel
+    hidden_size = 16
 
     total_padding = max(0, 224 - 28)
     padding_left, padding_top = total_padding // 2, total_padding // 2
@@ -274,7 +275,7 @@ def main(args):
     test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4)
 
     # Initialize the model, loss function, and optimizer
-    model = SetMLP(input_size, len(info['label'])).to(device)
+    model = DynamicSparseMLP(input_size, hidden_size, len(info['label'])).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
@@ -512,7 +513,7 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = SetMLP(input_size, len(info['label'])).to(device)
+    test_model = DynamicSparseMLP(input_size, hidden_size, len(info['label'])).to(device)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
     #     try:
     #         print("Loading the best model")
@@ -531,7 +532,7 @@ def main(args):
         print("Loading the last saved model")
         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
 
-    test_model.load_state_dict(clean_state_dict(cleaned_state_dict))
+    test_model.load_state_dict(clean_state_dict_last_version(cleaned_state_dict))
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     test_model.eval()
     correct_test = 0
