@@ -46,6 +46,7 @@ def parse_args():
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
+    parser.add_argument('-K', '--dataset', type=str, default='bloodmnist', help='Choose DataSet Name From MedMNIST Dataset', choices=['bloodmnist', 'breastmnist', 'chestmnist', 'dermamnist', 'octmnist', 'organamnist', 'organcmnist', 'organsmnist', 'pathmnist', 'pneumoniamnist', 'retinamnist', 'tissuemnist'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-W', '--layer_wise', type=int, default=0, help='Apply pruning layer-wise: Default is 0', choices=[0, 1])
@@ -350,7 +351,7 @@ def main(args):
         'after': 'PostTraining',
     }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-    target_folder_name = f'Dataset-MNIST_LargeScale__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
+    target_folder_name = f'Dataset-MedMNIST-{args.dataset}_LargeScale__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
     target_directory = os.path.join(checkpoint_dir, target_folder_name)
 
     # Training information

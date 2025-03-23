@@ -299,7 +299,7 @@ def main(args):
         'after': 'PostTraining',
     }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-    target_folder_name = f'Dataset-MNIST_LargeScale__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
+    target_folder_name = f'Dataset-MedMNIST-{args.dataset}_SmallScale__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
     target_directory = os.path.join(checkpoint_dir, target_folder_name)
 
     # Training information
