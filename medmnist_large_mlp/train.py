@@ -304,7 +304,7 @@ def main(args):
     info = INFO[args.dataset]
     task, in_channel, num_classes = info['task'], info['n_channels'], len(info['label'])
     DataClass = getattr(medmnist, info['python_class'])
-    input_size = 224 * 224 * in_channel
+    input_size = 224 * 224 * 1
 
     total_padding = max(0, 224 - 28)
     padding_left, padding_top = total_padding // 2, total_padding // 2
@@ -312,7 +312,7 @@ def main(args):
 
     data_transform = transforms.Compose([
         transforms.ToTensor(),
-        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        transforms.Normalize(mean=[0.485], std=[0.229]),
         transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant')
     ])
 
@@ -416,6 +416,7 @@ def main(args):
 
         for inputs, labels in train_loader:
             inputs, labels = inputs.to(device), labels.to(device)
+            print(inputs.shape)
             inputs = inputs.view(inputs.size(0), -1)
             optimizer.zero_grad()
             outputs = model(inputs)
