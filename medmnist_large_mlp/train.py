@@ -304,7 +304,7 @@ def main(args):
     info = INFO[args.dataset]
     task, in_channel, num_classes = info['task'], info['n_channels'], len(info['label'])
     DataClass = getattr(medmnist, info['python_class'])
-    input_size = 224 * 224 * 1
+    input_size = 420 * 420 * 1
 
     total_padding = max(0, 224 - 28)
     padding_left, padding_top = total_padding // 2, total_padding // 2
