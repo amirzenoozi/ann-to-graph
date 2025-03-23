@@ -304,7 +304,7 @@ def main(args):
     info = INFO[args.dataset]
     task, in_channel, num_classes = info['task'], info['n_channels'], len(info['label'])
     DataClass = getattr(medmnist, info['python_class'])
-    input_size = 224 * 224
+    input_size = 224 * 224 * in_channel
 
     total_padding = max(0, 224 - 28)
     padding_left, padding_top = total_padding // 2, total_padding // 2
@@ -416,7 +416,7 @@ def main(args):
 
         for inputs, labels in train_loader:
             inputs, labels = inputs.to(device), labels.to(device)
-            inputs = inputs.view(-1, input_size)
+            inputs = inputs.view(inputs.size(0), -1)
             optimizer.zero_grad()
             outputs = model(inputs)
             loss = criterion(outputs, labels)
@@ -470,7 +470,7 @@ def main(args):
 
         for inputs, labels in val_loader:
             inputs, labels = inputs.to(device), labels.to(device)
-            inputs = inputs.view(-1, input_size)
+            inputs = inputs.view(inputs.size(0), -1)
 
             # Measure FLOPs for the forward pass
             flops = count_flops(model, inputs)
