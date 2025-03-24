@@ -668,6 +668,7 @@ def main(args):
     avg_inference_energy_per_batch = total_inference_energy / num_batches
 
     test_accuracy = 100 * correct_test / total_test
+    print(f"Correct: {correct_test}, Total: {total_test}")  # Debug print
 
     # Calculate additional metrics for test data
     test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
