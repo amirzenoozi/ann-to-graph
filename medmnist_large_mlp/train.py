@@ -305,16 +305,16 @@ def main(args):
     info = INFO[args.dataset]
     task, in_channel, num_classes = info['task'], info['n_channels'], len(info['label'])
     DataClass = getattr(medmnist, info['python_class'])
-    input_size = 28 * 28 * 1
+    input_size = 52 * 52 * 1
 
-    total_padding = max(0, 28 - 4)
+    total_padding = max(0, 52 - 4)
     padding_left, padding_top = total_padding // 2, total_padding // 2
     padding_right, padding_bottom = total_padding - padding_left, total_padding - padding_top
 
     data_transform = transforms.Compose([
         transforms.ToTensor(),
         transforms.RandomHorizontalFlip(),
-        transforms.RandomResizedCrop(28, scale=(0.8, 1.0)),
+        transforms.RandomResizedCrop(52, scale=(0.8, 1.0)),
         transforms.RandomRotation(10),
         transforms.Normalize(mean=[0.5], std=[0.5]),
         transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant')
