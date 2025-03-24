@@ -340,7 +340,7 @@ def main(args):
         erdos_renyi_pruning(model, args.sparsity, args.layer_wise)
 
     criterion = nn.CrossEntropyLoss()
-    optimizer = optim.Adam(model.parameters(), lr=args.learning_rate)
+    optimizer = optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=0.01)
 
     # Directory to save model checkpoints
     checkpoint_dir = args.model_dir
