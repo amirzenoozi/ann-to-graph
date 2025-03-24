@@ -12,6 +12,7 @@ import torch.optim as optim
 import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
 
+from lion_pytorch import Lion
 from medmnist import INFO
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
@@ -340,7 +341,7 @@ def main(args):
         erdos_renyi_pruning(model, args.sparsity, args.layer_wise)
 
     criterion = nn.CrossEntropyLoss()
-    optimizer = optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=0.01)
+    optimizer = Lion(model.parameters(), lr=args.learning_rate, weight_decay=0.01, betas=(0.9, 0.99))
 
     # Directory to save model checkpoints
     checkpoint_dir = args.model_dir
