@@ -11,7 +11,7 @@ class SetMLP(nn.Module):
 
         # First hidden layer
         self.fc1 = nn.Linear(input_size, 4000)
-        self.bn1 = nn.BatchNorm1d(4000),
+        self.bn1 = nn.BatchNorm1d(4000)
         self.srelu1 = nn.ReLU()
         self.dropout1 = nn.Dropout(0.3)
 
