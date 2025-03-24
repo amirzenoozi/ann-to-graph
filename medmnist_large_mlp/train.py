@@ -311,6 +311,8 @@ def main(args):
     padding_right, padding_bottom = total_padding - padding_left, total_padding - padding_top
 
     data_transform = transforms.Compose([
+        transforms.RandomHorizontalFlip(),
+        transforms.RandomRotation(10),
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485], std=[0.229]),
         transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant')
@@ -338,7 +340,7 @@ def main(args):
         erdos_renyi_pruning(model, args.sparsity, args.layer_wise)
 
     criterion = nn.CrossEntropyLoss()
-    optimizer = optim.SGD(model.parameters(), lr=args.learning_rate)
+    optimizer = optim.Adam(model.parameters(), lr=args.learning_rate)
 
     # Directory to save model checkpoints
     checkpoint_dir = args.model_dir
