@@ -416,8 +416,7 @@ def main(args):
 
         for inputs, labels in train_loader:
             inputs, labels = inputs.to(device), labels.to(device)
-            print(inputs.shape)
-            print(labels.shape)
+            labels = labels.squeeze(1)
             inputs = inputs.view(inputs.size(0), -1)
             optimizer.zero_grad()
             outputs = model(inputs)
