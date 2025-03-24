@@ -312,9 +312,10 @@ def main(args):
     padding_right, padding_bottom = total_padding - padding_left, total_padding - padding_top
 
     data_transform = transforms.Compose([
-        transforms.RandomHorizontalFlip(),
-        transforms.RandomRotation(10),
         transforms.ToTensor(),
+        transforms.RandomHorizontalFlip(),
+        transforms.RandomResizedCrop(224, scale=(0.8, 1.0)),
+        transforms.RandomRotation(10),
         transforms.Normalize(mean=[0.5], std=[0.5]),
         transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant')
     ])
@@ -341,7 +342,7 @@ def main(args):
         erdos_renyi_pruning(model, args.sparsity, args.layer_wise)
 
     criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
-    optimizer = Lion(model.parameters(), lr=args.learning_rate, weight_decay=0.01, betas=(0.9, 0.99))
+    optimizer = Lion(model.parameters(), lr=args.learning_rate, weight_decay=1e-3, betas=(0.9, 0.99))
 
     warmup_epochs = 5
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer,lr_lambda=lambda epoch: min(1.0, epoch / warmup_epochs))
