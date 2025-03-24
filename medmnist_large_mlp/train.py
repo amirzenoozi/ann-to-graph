@@ -471,6 +471,7 @@ def main(args):
 
         for inputs, labels in val_loader:
             inputs, labels = inputs.to(device), labels.to(device)
+            labels = labels.squeeze(1)
             inputs = inputs.view(inputs.size(0), -1)
 
             # Measure FLOPs for the forward pass
