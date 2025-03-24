@@ -343,7 +343,8 @@ def main(args):
 
     criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
     # optimizer = Lion(model.parameters(), lr=args.learning_rate, weight_decay=1e-3, betas=(0.9, 0.99))
-    optimizer = optim.SGD(model.parameters(), lr=args.learning_rate, weight_decay=1e-4, momentum=0.9, nesterov=True)
+    # optimizer = optim.SGD(model.parameters(), lr=args.learning_rate, weight_decay=1e-4, momentum=0.9, nesterov=True)
+    optimizer = optim.Adam(model.parameters(), lr=args.learning_rate, weight_decay=1e-4, betas=(0.9, 0.999), eps=1e-08, amsgrad=False)
 
     warmup_epochs = 5
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer,lr_lambda=lambda epoch: min(1.0, epoch / warmup_epochs))
