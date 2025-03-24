@@ -305,25 +305,25 @@ def main(args):
     info = INFO[args.dataset]
     task, in_channel, num_classes = info['task'], info['n_channels'], len(info['label'])
     DataClass = getattr(medmnist, info['python_class'])
-    input_size = 420 * 420 * 1
+    input_size = 28 * 28 * 1
 
-    total_padding = max(0, 224 - 28)
+    total_padding = max(0, 28 - 4)
     padding_left, padding_top = total_padding // 2, total_padding // 2
     padding_right, padding_bottom = total_padding - padding_left, total_padding - padding_top
 
     data_transform = transforms.Compose([
         transforms.ToTensor(),
         transforms.RandomHorizontalFlip(),
-        transforms.RandomResizedCrop(224, scale=(0.8, 1.0)),
+        transforms.RandomResizedCrop(28, scale=(0.8, 1.0)),
         transforms.RandomRotation(10),
         transforms.Normalize(mean=[0.5], std=[0.5]),
         transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant')
     ])
 
     # Create the datasets
-    train_dataset = DataClass(split='train', transform=data_transform, download=True, as_rgb=False, size=224, root=args.data_dir)
-    val_dataset = DataClass(split='val', transform=data_transform, download=True, as_rgb=False, size=224, root=args.data_dir)
-    test_dataset = DataClass(split='test', transform=data_transform, download=True, as_rgb=False, size=224, root=args.data_dir)
+    train_dataset = DataClass(split='train', transform=data_transform, download=True, as_rgb=False, size=28, root=args.data_dir)
+    val_dataset = DataClass(split='val', transform=data_transform, download=True, as_rgb=False, size=28, root=args.data_dir)
+    test_dataset = DataClass(split='test', transform=data_transform, download=True, as_rgb=False, size=28, root=args.data_dir)
 
     # Create the dataloaders
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=4)
@@ -344,7 +344,7 @@ def main(args):
     criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
     # optimizer = Lion(model.parameters(), lr=args.learning_rate, weight_decay=1e-3, betas=(0.9, 0.99))
     # optimizer = optim.SGD(model.parameters(), lr=args.learning_rate, weight_decay=1e-4, momentum=0.9, nesterov=True)
-    optimizer = optim.Adam(model.parameters(), lr=args.learning_rate, weight_decay=1e-4, betas=(0.9, 0.999), eps=1e-08, amsgrad=False)
+    optimizer = optim.Adam(model.parameters(), lr=args.learning_rate, weight_decay=1e-5, betas=(0.9, 0.999), eps=1e-08, amsgrad=False)
 
     warmup_epochs = 5
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer,lr_lambda=lambda epoch: min(1.0, epoch / warmup_epochs))
