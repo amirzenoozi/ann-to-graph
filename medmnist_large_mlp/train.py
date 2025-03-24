@@ -315,7 +315,7 @@ def main(args):
         transforms.RandomHorizontalFlip(),
         transforms.RandomRotation(10),
         transforms.ToTensor(),
-        transforms.Normalize(mean=[0.485], std=[0.229]),
+        transforms.Normalize(mean=[0.5], std=[0.5]),
         transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant')
     ])
 
@@ -340,8 +340,11 @@ def main(args):
     elif args.pruning_type == 'erdos':
         erdos_renyi_pruning(model, args.sparsity, args.layer_wise)
 
-    criterion = nn.CrossEntropyLoss()
+    criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
     optimizer = Lion(model.parameters(), lr=args.learning_rate, weight_decay=0.01, betas=(0.9, 0.99))
+
+    warmup_epochs = 5
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer,lr_lambda=lambda epoch: min(1.0, epoch / warmup_epochs))
 
     # Directory to save model checkpoints
     checkpoint_dir = args.model_dir
@@ -421,11 +424,15 @@ def main(args):
             inputs, labels = inputs.to(device), labels.to(device)
             labels = labels.squeeze(1)
             inputs = inputs.view(inputs.size(0), -1)
+
             optimizer.zero_grad()
             outputs = model(inputs)
             loss = criterion(outputs, labels)
+
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
+            scheduler.step()
             total_loss += loss.item()
 
             # Measure FLOPs for the forward pass
