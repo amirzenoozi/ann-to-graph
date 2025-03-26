@@ -583,10 +583,17 @@ def main(args):
     total_inference_energy = 0
     num_batches = 0
 
+    # FLOPs measurement for testing
+    total_test_flops = 0
+
     with torch.no_grad():  # No need to calculate gradients during testing
         for inputs, labels in test_loader:
             inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(inputs.size(0), -1)
+
+            # Measure FLOPs for the forward pass
+            flops = count_flops(test_model, inputs)
+            total_test_flops += flops
 
             monitor.begin_window("inference")
             start_time = time.time()
