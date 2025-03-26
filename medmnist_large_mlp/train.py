@@ -27,15 +27,6 @@ from early_stopping import EarlyStopping
 # Set random seed for reproducibility
 torch.manual_seed(42)
 
-# Hyperparameters
-input_size = 28 * 28
-hidden_size = 16
-output_size = 10 # The Number of MNIST Dataset Classes
-learning_rate = 0.001
-batch_size = 4
-epochs = 5
-final_sparsity = 0.5
-
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
 
@@ -371,8 +362,7 @@ def main(args):
         'pruning_type': args.pruning_type,
         'final_sparsity': args.sparsity,
         'input_size': input_size,
-        'hidden_size': hidden_size,
-        'output_size': output_size,
+        'output_size': num_classes,
         'total_energy': '',
         'dataset': 'MNIST',
         'stopped_at': None,
@@ -598,7 +588,7 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = SetMLP(input_size, output_size).to(device)
+    test_model = SetMLP(input_size, num_classes).to(device)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
     #     try:
     #         print("Loading the best model")

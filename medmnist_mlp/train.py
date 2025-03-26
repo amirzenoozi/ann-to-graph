@@ -286,7 +286,7 @@ def main(args):
     test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4)
 
     # Initialize the model, loss function, and optimizer
-    model = DynamicSparseMLP(input_size, hidden_size, len(info['label'])).to(device)
+    model = DynamicSparseMLP(input_size, hidden_size, num_classes).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
@@ -327,7 +327,7 @@ def main(args):
         'final_sparsity': args.sparsity,
         'input_size': input_size,
         'hidden_size': '',
-        'output_size': len(info['label']),
+        'output_size': num_classes,
         'total_energy': '',
         'dataset': 'MNIST',
         'stopped_at': None,
@@ -551,7 +551,7 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = DynamicSparseMLP(input_size, hidden_size, len(info['label'])).to(device)
+    test_model = DynamicSparseMLP(input_size, hidden_size, num_classes).to(device)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
     #     try:
     #         print("Loading the best model")
