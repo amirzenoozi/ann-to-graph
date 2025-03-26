@@ -4,6 +4,7 @@ import pathlib
 import torch
 import json
 import time
+import torchprofile
 import medmnist
 
 import torch.nn as nn
@@ -11,6 +12,7 @@ import torch.optim as optim
 import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
 
+from lion_pytorch import Lion
 from medmnist import INFO
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
@@ -242,6 +244,13 @@ def count_nonzero_weights(model):
     return nonzero_params, total_params
 
 
+def count_flops(model, inputs):
+    # This function will simulate FLOPs measurement
+    # It should ideally track the operations during the forward pass
+    # We will use torchprofile or similar library to get this information
+    flops = torchprofile.profile_macs(model, inputs)
+    return flops
+
 def main(args):
     # Check if GPU is available
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -260,14 +269,16 @@ def main(args):
 
     data_transform = transforms.Compose([
         transforms.ToTensor(),
-        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        transforms.RandomHorizontalFlip(),
+        transforms.RandomRotation(10),
+        transforms.Normalize(mean=[0.5], std=[0.5]),
         transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant')
     ])
 
     # Create the datasets
-    train_dataset = DataClass(split='train', transform=data_transform, download=True, as_rgb=True, size=224, root=args.data_dir)
-    val_dataset = DataClass(split='val', transform=data_transform, download=True, as_rgb=True, size=224, root=args.data_dir)
-    test_dataset = DataClass(split='test', transform=data_transform, download=True, as_rgb=True, size=224, root=args.data_dir)
+    train_dataset = DataClass(split='train', transform=data_transform, download=True, as_rgb=False, size=224, root=args.data_dir)
+    val_dataset = DataClass(split='val', transform=data_transform, download=True, as_rgb=False, size=224, root=args.data_dir)
+    test_dataset = DataClass(split='test', transform=data_transform, download=True, as_rgb=False, size=224, root=args.data_dir)
 
     # Create the dataloaders
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=4)
@@ -286,7 +297,12 @@ def main(args):
         erdos_renyi_pruning(model, args.sparsity)
 
     criterion = nn.CrossEntropyLoss()
-    optimizer = optim.SGD(model.parameters(), lr=args.learning_rate)
+    optimizer = Lion(model.parameters(), lr=args.learning_rate, weight_decay=1e-3, betas=(0.9, 0.99))
+    # optimizer = optim.SGD(model.parameters(), lr=args.learning_rate, weight_decay=1e-4, momentum=0.9, nesterov=True)
+    # optimizer = optim.Adam(model.parameters(), lr=args.learning_rate, weight_decay=1e-5, betas=(0.9, 0.999), eps=1e-08, amsgrad=False)
+
+    warmup_epochs = 5
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer,lr_lambda=lambda epoch: min(1.0, epoch / warmup_epochs))
 
     # Directory to save model checkpoints
     checkpoint_dir = args.model_dir
@@ -336,6 +352,10 @@ def main(args):
     val_f1s = []
     epoch_memory_allocated = []
 
+    # FLOPs tracking
+    train_flps = []
+    val_flps = []
+
     # Training loop
     total_training_time = 0
     total_training_energy = 0
@@ -355,16 +375,26 @@ def main(args):
         total_train = 0
         all_labels_train = []
         all_predictions_train = []
+        epoch_flops = 0
 
         for inputs, labels in train_loader:
             inputs, labels = inputs.to(device), labels.to(device)
+            labels = labels.squeeze(1)
             inputs = inputs.view(inputs.size(0), -1)
+
             optimizer.zero_grad()
             outputs = model(inputs)
             loss = criterion(outputs, labels)
+
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
+            scheduler.step()
             total_loss += loss.item()
+
+            # Measure FLOPs for the forward pass
+            flops = count_flops(model, inputs)
+            epoch_flops += flops
 
             _, predicted = torch.max(outputs.data, 1)
             total_train += labels.size(0)
@@ -403,10 +433,17 @@ def main(args):
         total_val = 0
         all_labels_val = []
         all_predictions_val = []
+        epoch_val_flops = 0
 
         for inputs, labels in val_loader:
             inputs, labels = inputs.to(device), labels.to(device)
+            labels = labels.squeeze(1)
             inputs = inputs.view(inputs.size(0), -1)
+
+            # Measure FLOPs for the forward pass
+            flops = count_flops(model, inputs)
+            epoch_val_flops += flops
+
             outputs = model(inputs)
             loss = criterion(outputs, labels)
             val_loss += loss.item()
@@ -421,6 +458,7 @@ def main(args):
 
         avg_val_loss = val_loss / len(val_loader)
         val_losses.append(avg_val_loss)
+        val_flps.append(epoch_val_flops)
 
         val_accuracy = 100 * correct_val / total_val
         val_accuracies.append(val_accuracy)
@@ -540,6 +578,7 @@ def main(args):
     all_labels_test = []
     all_predictions_test = []
 
+    total_inference_energy_list = []
     total_inference_time = 0
     total_inference_energy = 0
     num_batches = 0
@@ -558,6 +597,7 @@ def main(args):
             batch_inference_time = end_time - start_time
             total_inference_time += batch_inference_time
             total_inference_energy += inference_measurement.total_energy
+            total_inference_energy_list.append(inference_measurement)
             num_batches += 1
 
             _, predicted = torch.max(outputs.data, 1)
@@ -571,6 +611,12 @@ def main(args):
     # Calculate average inference time per batch
     avg_inference_time_per_batch = total_inference_time / num_batches
     avg_inference_energy_per_batch = total_inference_energy / num_batches
+
+    # Calculate the total energy and time by Zeus
+    total_energy_by_zeus = sum(map(lambda m: m.total_energy, total_inference_energy_list))
+    total_time_by_zeus = sum(map(lambda m: m.time, total_inference_energy_list))
+    avg_energy_by_zeus = total_energy_by_zeus / len(total_inference_energy_list)
+    avg_time_by_zeus = total_time_by_zeus / len(total_inference_energy_list)
 
     test_accuracy = 100 * correct_test / total_test
 
@@ -591,6 +637,12 @@ def main(args):
     print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
     print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
     print(f'Total Training Time: {total_training_time:.6f} seconds')
+    print(f'Average Test FLOPs: {total_test_flops / total_test}')
+    print('=====================================')
+    print(f'Total Energy by Zeus: {total_energy_by_zeus:.6f} J')
+    print(f'Total Time by Zeus: {total_time_by_zeus:.6f} seconds')
+    print(f'Average Energy by Zeus: {avg_energy_by_zeus:.6f} J')
+    print(f'Average Time by Zeus: {avg_time_by_zeus:.6f} seconds')
     print('=====================================')
     print('Checkpoints saved in:', target_directory)
     print('=====================================')
