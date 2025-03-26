@@ -626,6 +626,7 @@ def main(args):
     all_predictions_test = []
     test_flps = []
 
+    total_inference_energy_list = []
     total_inference_time = 0
     total_inference_energy = 0
     num_batches = 0
@@ -652,6 +653,7 @@ def main(args):
             batch_inference_time = end_time - start_time
             total_inference_time += batch_inference_time
             total_inference_energy += inference_measurement.total_energy
+            total_inference_energy_list.append(inference_measurement)
             num_batches += 1
 
             _, predicted = torch.max(outputs.data, 1)
@@ -669,8 +671,13 @@ def main(args):
     avg_inference_time_per_batch = total_inference_time / num_batches
     avg_inference_energy_per_batch = total_inference_energy / num_batches
 
+    # Calculate the total energy and time by Zeus
+    total_energy_by_zeus = sum(map(lambda m: m.total_energy, total_inference_energy_list))
+    total_time_by_zeus = sum(map(lambda m: m.time, total_inference_energy_list))
+    avg_energy_by_zeus = total_energy_by_zeus / len(total_inference_energy_list)
+    avg_time_by_zeus = total_time_by_zeus / len(total_inference_energy_list)
+
     test_accuracy = 100 * correct_test / total_test
-    print(f"Correct: {correct_test}, Total: {total_test}")  # Debug print
 
     # Calculate additional metrics for test data
     test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
@@ -690,6 +697,11 @@ def main(args):
     print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
     print(f'Total Training Time: {total_training_time:.6f} seconds')
     print(f'Average Test FLOPs: {total_test_flops / total_test}')
+    print('=====================================')
+    print(f'Total Energy by Zeus: {total_energy_by_zeus:.6f} J')
+    print(f'Total Time by Zeus: {total_time_by_zeus:.6f} seconds')
+    print(f'Average Energy by Zeus: {avg_energy_by_zeus:.6f} J')
+    print(f'Average Time by Zeus: {avg_time_by_zeus:.6f} seconds')
     print('=====================================')
     print('Checkpoints saved in:', target_directory)
     print('=====================================')
