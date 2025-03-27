@@ -23,6 +23,7 @@ def parse_args():
     desc = "PyTorch Model Inference"
     parser = argparse.ArgumentParser(description=desc)
     parser.add_argument('-M', '--model_path', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
+    parser.add_argument('-K', '--dataset', type=str, default='bloodmnist', help='Choose DataSet Name From MedMNIST Dataset', choices=['bloodmnist', 'breastmnist', 'chestmnist', 'dermamnist', 'octmnist', 'organamnist', 'organcmnist', 'organsmnist', 'pathmnist', 'pneumoniamnist', 'retinamnist', 'tissuemnist'])
     parser.add_argument('-D', '--device', choices=['cpu', 'cuda'], default='cuda', help='Device to use: cpu or cuda')
 
     return parser.parse_args()
@@ -63,23 +64,20 @@ def main(args):
     info = INFO[args.dataset]
     task, in_channel, num_classes = info['task'], info['n_channels'], len(info['label'])
     DataClass = getattr(medmnist, info['python_class'])
-    input_size = 420 * 420 * 1
+    input_size = 224 * 224 * 1
     hidden_size = 16
-
-    total_padding = max(0, 224 - 28)
-    padding_left, padding_top = total_padding // 2, total_padding // 2
-    padding_right, padding_bottom = total_padding - padding_left, total_padding - padding_top
 
     # Load MNIST dataset
     data_transform = transforms.Compose([
         transforms.ToTensor(),
+        transforms.Grayscale(),
         transforms.RandomHorizontalFlip(),
         transforms.RandomRotation(10),
         transforms.Normalize(mean=[0.5], std=[0.5]),
-        transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant')
+        transforms.Lambda(lambda x: x.view(-1))
     ])
 
-    test_dataset = DataClass(split='test', transform=data_transform, download=True, as_rgb=False, size=224, root=args.data_dir)
+    test_dataset = DataClass(split='test', transform=data_transform, download=True, as_rgb=False, size=224, root='/data/users/adouzandehzenoozi/Datasets')
     test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=4)
 
     monitor = ZeusMonitor(gpu_indices=[0])
