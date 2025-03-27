@@ -591,6 +591,7 @@ def main(args):
     with torch.no_grad():  # No need to calculate gradients during testing
         for inputs, labels in test_loader:
             inputs, labels = inputs.to(device), labels.to(device)
+            labels = labels.squeeze(1)
             inputs = inputs.view(inputs.size(0), -1)
 
             # Measure FLOPs for the forward pass
@@ -628,6 +629,7 @@ def main(args):
     avg_time_by_zeus = total_time_by_zeus / len(total_inference_energy_list)
 
     test_accuracy = 100 * correct_test / total_test
+    print(f'correct_test: {correct_test}, total_test: {total_test}')
 
     # Calculate additional metrics for test data
     test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
