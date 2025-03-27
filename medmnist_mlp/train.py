@@ -263,9 +263,9 @@ def main(args):
     input_size = 224 * 224 * 1
     hidden_size = 16
 
-    total_padding = max(0, 224 - 28)
-    padding_left, padding_top = total_padding // 2, total_padding // 2
-    padding_right, padding_bottom = total_padding - padding_left, total_padding - padding_top
+    # total_padding = max(0, 224 - 28)
+    # padding_left, padding_top = total_padding // 2, total_padding // 2
+    # padding_right, padding_bottom = total_padding - padding_left, total_padding - padding_top
 
     data_transform = transforms.Compose([
         transforms.ToTensor(),
@@ -273,7 +273,7 @@ def main(args):
         transforms.RandomHorizontalFlip(),
         transforms.RandomRotation(10),
         transforms.Normalize(mean=[0.5], std=[0.5]),
-        transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant'),
+        # transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant'),
         transforms.Lambda(lambda x: x.view(-1))
     ])
 
