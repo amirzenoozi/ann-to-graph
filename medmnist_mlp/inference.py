@@ -16,6 +16,7 @@ from zeus.monitor import ZeusMonitor
 from model import DynamicSparseMLP
 
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+batch_size = 4
 
 
 def parse_args():
@@ -79,7 +80,7 @@ def main(args):
     ])
 
     test_dataset = DataClass(split='test', transform=data_transform, download=True, as_rgb=False, size=224, root=args.data_dir)
-    test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4)
+    test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=4)
 
     monitor = ZeusMonitor(gpu_indices=[0])
 
