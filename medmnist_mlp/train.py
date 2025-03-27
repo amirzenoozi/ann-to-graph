@@ -269,10 +269,12 @@ def main(args):
 
     data_transform = transforms.Compose([
         transforms.ToTensor(),
+        transforms.Grayscale(),
         transforms.RandomHorizontalFlip(),
         transforms.RandomRotation(10),
         transforms.Normalize(mean=[0.5], std=[0.5]),
-        transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant')
+        transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant'),
+        transforms.Lambda(lambda x: x.view(-1))
     ])
 
     # Create the datasets
