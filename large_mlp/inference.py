@@ -7,6 +7,7 @@ import time
 import torch.nn as nn
 import torch.nn.utils.prune as tprune
 
+from pyJoules.energy_meter import measure_energy
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
 from torch.utils.data import DataLoader, random_split
 from torchvision import datasets, transforms
@@ -55,6 +56,7 @@ def clean_state_dict(state_dict):
     return new_state_dict
 
 
+@measure_energy
 def main(args):
     # Check if GPU is available
     #device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
