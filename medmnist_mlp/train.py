@@ -271,6 +271,7 @@ def main(args):
         transforms.ToTensor(),
         transforms.Grayscale(),
         transforms.RandomHorizontalFlip(),
+        transforms.RandomResizedCrop(224, scale=(0.8, 1.0)),
         transforms.RandomRotation(10),
         transforms.Normalize(mean=[0.5], std=[0.5]),
         # transforms.Pad((padding_left, padding_top, padding_right, padding_bottom), fill=0, padding_mode='constant'),
