@@ -17,9 +17,6 @@ from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_sc
 from torch.utils.data import DataLoader, random_split
 from torchvision import datasets, transforms
 from torch.multiprocessing import freeze_support
-
-from deprecated_codes.mnist.train import output_size
-from large_mlp.inference import input_size
 from model import DynamicSparseMLP
 from erdos_renyi_pruning import ErdosRenyiPruningMethod
 from early_stopping import EarlyStopping
