@@ -227,7 +227,19 @@ def main(args):
 
     # Initialize the model, loss function, and optimizer
     model_normal = SetMLP(input_size, output_size).to(device)
+
+    # Before quantization - print model parameters
+    print("Before quantization:")
+    for name, param in model_normal.named_parameters():
+        print(name, param.size())
+
     model = torch.ao.quantization.quantize_dynamic(model_normal, {torch.nn.Linear}, dtype=torch.qint8)
+
+    # Before quantization - print model parameters
+    print("After quantization:")
+    for name, param in model.named_parameters():
+        print(name, param.size())
+
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
