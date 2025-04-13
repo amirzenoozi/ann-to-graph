@@ -292,7 +292,7 @@ def main(args):
     total_training_energy = 0
     total_training_carbon = 0
     monitor.begin_window("training")
-    epoch_carbon_tracker = EmissionsTracker()
+    epoch_carbon_tracker = EmissionsTracker(save_to_file=False)
     for epoch in range(args.epochs):
         monitor.begin_window("epoch")
         epoch_carbon_tracker.start()
