@@ -10,6 +10,7 @@ import torch.optim as optim
 import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
 
+from codecarbon import EmissionsTracker
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
@@ -22,15 +23,6 @@ from early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
 torch.manual_seed(42)
-
-# Hyperparameters
-input_size = 28 * 28
-hidden_size = 16
-output_size = 10 # The Number of MNIST Dataset Classes
-learning_rate = 0.001
-batch_size = 4
-epochs = 5
-final_sparsity = 0.5
 
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
@@ -216,6 +208,8 @@ def main(args):
     # Check if GPU is available
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
+    input_size = 28 * 28
+    output_size = 10
 
     # Load MNIST dataset
     transform = transforms.Compose([transforms.Grayscale(), transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))])
@@ -268,7 +262,6 @@ def main(args):
         'pruning_type': args.pruning_type,
         'final_sparsity': args.sparsity,
         'input_size': input_size,
-        'hidden_size': hidden_size,
         'output_size': output_size,
         'total_energy': '',
         'dataset': 'MNIST',
@@ -297,9 +290,12 @@ def main(args):
     # Training loop
     total_training_time = 0
     total_training_energy = 0
+    total_training_carbon = 0
     monitor.begin_window("training")
+    epoch_carbon_tracker = EmissionsTracker()
     for epoch in range(args.epochs):
         monitor.begin_window("epoch")
+        epoch_carbon_tracker.start()
         torch.cuda.reset_peak_memory_stats()
         epoch_start_time = time.time()
         model.train()
@@ -339,6 +335,7 @@ def main(args):
         # End energy for the current epoch
         measurement = monitor.end_window("epoch")
         total_training_energy += measurement.total_energy
+        total_training_carbon += epoch_carbon_tracker.stop()
 
         avg_train_loss = total_loss / len(train_loader)
         train_losses.append(avg_train_loss)
@@ -550,6 +547,7 @@ def main(args):
     print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
     print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
     print(f'Total Training Time: {total_training_time:.6f} seconds')
+    print(f'Total Training Energy: {total_training_carbon:.6f}')
     print('=====================================')
 
     # Save the test results to the training_info dictionary
