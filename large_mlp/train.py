@@ -229,16 +229,16 @@ def main(args):
     model_normal = SetMLP(input_size, output_size).to(device)
 
     # Before quantization - print model parameters
-    print("Before quantization:")
-    for name, param in model_normal.named_parameters():
-        print(name, param.size())
+    print("\nLayers before quantization:")
+    for name, layer in model_normal.named_children():
+        print(f"{name}: {layer}")
 
     model = torch.ao.quantization.quantize_dynamic(model_normal, {torch.nn.Linear}, dtype=torch.qint8)
 
     # Before quantization - print model parameters
-    print("After quantization:")
-    for name, param in model.named_parameters():
-        print(name, param.size())
+    print("\nLayers after quantization:")
+    for name, layer in model.named_children():
+        print(f"{name}: {layer}")
 
     monitor = ZeusMonitor(gpu_indices=[0])
 
