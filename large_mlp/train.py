@@ -467,7 +467,7 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model_normal = SetMLP(input_size, output_size).to(device)
+    test_model = SetMLP(input_size, output_size).to(device)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
     #     try:
     #         print("Loading the best model")
@@ -486,9 +486,8 @@ def main(args):
         print("Loading the last saved model")
         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
 
-    test_model_normal.load_state_dict(clean_state_dict(cleaned_state_dict))
-    test_model = torch.ao.quantization.quantize_dynamic(test_model_normal, {torch.nn.Linear}, dtype=torch.qint8)
-    # torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
+    test_model.load_state_dict(clean_state_dict(cleaned_state_dict))
+    torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     test_model.eval()
     correct_test = 0
     total_test = 0
