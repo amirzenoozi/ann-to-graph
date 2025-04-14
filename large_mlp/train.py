@@ -226,20 +226,7 @@ def main(args):
     test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
 
     # Initialize the model, loss function, and optimizer
-    model_normal = SetMLP(input_size, output_size).to(device)
-
-    # Before quantization - print model parameters
-    print("\nLayers before quantization:")
-    for name, layer in model_normal.named_children():
-        print(f"{name}: {layer}")
-
-    model = torch.ao.quantization.quantize_dynamic(model_normal, {torch.nn.Linear}, dtype=torch.qint8)
-
-    # Before quantization - print model parameters
-    print("\nLayers after quantization:")
-    for name, layer in model.named_children():
-        print(f"{name}: {layer}")
-
+    model = SetMLP(input_size, output_size).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
@@ -510,17 +497,21 @@ def main(args):
 
     total_inference_time = 0
     total_inference_energy = 0
+    total_inference_carbon = 0
     num_batches = 0
 
+    inference_carbon_tracker = EmissionsTracker(save_to_file=False)
     with torch.no_grad():  # No need to calculate gradients during testing
         for inputs, labels in test_loader:
             inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(-1, input_size)
 
             monitor.begin_window("inference")
+            inference_carbon_tracker.start()
             start_time = time.time()
             outputs = test_model(inputs)
             end_time = time.time()
+            total_inference_carbon += inference_carbon_tracker.stop()
             inference_measurement = monitor.end_window("inference")
 
             batch_inference_time = end_time - start_time
@@ -560,6 +551,7 @@ def main(args):
     print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
     print(f'Total Training Time: {total_training_time:.6f} seconds')
     print(f'Total Training Energy: {total_training_carbon:.6f}')
+    print(f'Total Inference Carbon: {total_inference_carbon:.6f}')
     print('=====================================')
 
     # Save the test results to the training_info dictionary
