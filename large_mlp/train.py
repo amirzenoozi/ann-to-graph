@@ -44,6 +44,7 @@ def parse_args():
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
+    parser.add_argument('-K', '--dataset', type=str, default='mnist', help='Choose DataSet Name', choices=['mnist', 'fashionmnist'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-W', '--layer_wise', type=int, default=0, help='Apply pruning layer-wise: Default is 0', choices=[0, 1])
@@ -298,8 +299,16 @@ def main(args):
     print(f'Using device: {device}')
 
     # Load MNIST dataset
-    transform = transforms.Compose([transforms.Grayscale(), transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))])
-    dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
+    transform = transforms.Compose([
+        transforms.Grayscale(),
+        transforms.ToTensor(),
+        transforms.Normalize((0.5,), (0.5,))
+    ])
+
+    if args.dataset == 'mnist':
+        dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
+    elif args.dataset == 'fashionmnist':
+        dataset = datasets.FashionMNIST(root=args.data_dir, train=True, download=True, transform=transform)
 
     # Split dataset into training and validation sets
     train_size = int(0.8 * len(dataset))
@@ -335,8 +344,12 @@ def main(args):
         'erdos': 'ErdosRenyi',
         'after': 'PostTraining',
     }
+    dataset_names = {
+        'mnist': 'MNIST',
+        'fashionmnist': 'FashionMNIST',
+    }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-    target_folder_name = f'Dataset-MNIST_LargeScale__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
+    target_folder_name = f'Dataset-{dataset_names[args.dataset]}_LargeScale__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
     target_directory = os.path.join(checkpoint_dir, target_folder_name)
 
     # Training information
