@@ -11,6 +11,7 @@ import torch.optim as optim
 import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
 
+from codecarbon import EmissionsTracker
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
@@ -381,9 +382,12 @@ def main(args):
     epoch_flops = 0
     total_training_time = 0
     total_training_energy = 0
+    total_training_co2 = 0
     monitor.begin_window("training")
+    training_tracker = EmissionsTracker(save_to_file=False)
     for epoch in range(args.epochs):
         monitor.begin_window("epoch")
+        training_tracker.start()
         torch.cuda.reset_peak_memory_stats()
         epoch_start_time = time.time()
         model.train()
@@ -427,6 +431,7 @@ def main(args):
 
         # End energy for the current epoch
         measurement = monitor.end_window("epoch")
+        total_training_co2 += training_tracker.stop()
         total_training_energy += measurement.total_energy
 
         avg_train_loss = total_loss / len(train_loader)
@@ -596,10 +601,12 @@ def main(args):
 
     total_inference_time = 0
     total_inference_energy = 0
+    total_inference_co2 = 0
     num_batches = 0
 
     # FLOPs measurement for testing
     total_test_flops = 0
+    inference_tracker = EmissionsTracker(save_to_file=False)
 
     with torch.no_grad():  # No need to calculate gradients during testing
         for inputs, labels in test_loader:
@@ -611,9 +618,11 @@ def main(args):
             total_test_flops += flops
 
             monitor.begin_window("inference")
+            inference_tracker.start()
             start_time = time.time()
             outputs = test_model(inputs)
             end_time = time.time()
+            total_inference_co2 += inference_tracker.stop()
             inference_measurement = monitor.end_window("inference")
 
             batch_inference_time = end_time - start_time
@@ -651,10 +660,12 @@ def main(args):
     print(f'Test F1 Score: {test_f1:.4f}')
     print(f'Total Inference Time: {total_inference_time:.6f} seconds')
     print(f'Total Inference Energy: {total_inference_energy:.6f} J')
+    print(f'Total Inference CO2 Emissions: {total_inference_co2}')
     print(f'Total Number of Batches: {num_batches}')
     print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
     print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
     print(f'Total Training Time: {total_training_time:.6f} seconds')
+    print(f'Total Training CO2 Emissions: {total_training_co2}')
     print(f'Average Test FLOPs: {total_test_flops / total_test}')
     print('=====================================')
     print('Checkpoints saved in:', target_directory)
