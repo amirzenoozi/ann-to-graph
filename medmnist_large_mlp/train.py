@@ -297,7 +297,7 @@ def main(args):
     task, in_channel, num_classes = info['task'], info['n_channels'], len(info['label'])
     DataClass = getattr(medmnist, info['python_class'])
     # input_size = 420 * 420 * 1
-    input_size = 224 * 224 * 1
+    input_size = 28 * 28 * 1
 
     # total_padding = max(0, 224 - 28)
     # padding_left, padding_top = total_padding // 2, total_padding // 2
@@ -307,7 +307,7 @@ def main(args):
         transforms.ToTensor(),
         transforms.Grayscale(),
         transforms.RandomHorizontalFlip(),
-        transforms.RandomResizedCrop(224, scale=(0.8, 1.0)),
+        transforms.RandomResizedCrop(28, scale=(0.8, 1.0)),
         transforms.RandomRotation(10),
         transforms.Normalize(mean=[0.5], std=[0.5]),
         transforms.Lambda(lambda x: x.view(-1)),
@@ -315,9 +315,9 @@ def main(args):
     ])
 
     # Create the datasets
-    train_dataset = DataClass(split='train', transform=data_transform, download=True, as_rgb=False, size=224, root=args.data_dir)
-    val_dataset = DataClass(split='val', transform=data_transform, download=True, as_rgb=False, size=224, root=args.data_dir)
-    test_dataset = DataClass(split='test', transform=data_transform, download=True, as_rgb=False, size=224, root=args.data_dir)
+    train_dataset = DataClass(split='train', transform=data_transform, download=True, as_rgb=False, size=None, root=args.data_dir)
+    val_dataset = DataClass(split='val', transform=data_transform, download=True, as_rgb=False, size=None, root=args.data_dir)
+    test_dataset = DataClass(split='test', transform=data_transform, download=True, as_rgb=False, size=None, root=args.data_dir)
 
     # Create the dataloaders
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=4)
