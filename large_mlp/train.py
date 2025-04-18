@@ -398,7 +398,7 @@ def main(args):
     total_training_energy = 0
     total_training_co2 = 0
     monitor.begin_window("training")
-    training_tracker = EmissionsTracker(save_to_file=False)
+    training_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True)
     for epoch in range(args.epochs):
         monitor.begin_window("epoch")
         training_tracker.start()
@@ -621,7 +621,7 @@ def main(args):
 
     # FLOPs measurement for testing
     total_test_flops = 0
-    inference_tracker = EmissionsTracker(save_to_file=False)
+    inference_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True)
 
     with torch.no_grad():  # No need to calculate gradients during testing
         for inputs, labels in test_loader:
