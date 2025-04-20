@@ -25,15 +25,6 @@ from early_stopping import EarlyStopping
 # Set random seed for reproducibility
 torch.manual_seed(42)
 
-# Hyperparameters
-input_size = 28 * 28
-hidden_size = 16
-output_size = 10 # The Number of MNIST Dataset Classes
-learning_rate = 0.001
-batch_size = 4
-epochs = 5
-final_sparsity = 0.5
-
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
 
@@ -45,7 +36,7 @@ def parse_args():
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
-    parser.add_argument('-K', '--dataset', type=str, default='mnist', help='Choose DataSet Name', choices=['mnist', 'fmnist'])
+    parser.add_argument('-K', '--dataset', type=str, default='mnist', help='Choose DataSet Name', choices=['mnist', 'fmnist', 'emnist', 'cifar10'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-W', '--layer_wise', type=int, default=0, help='Apply pruning layer-wise: Default is 0', choices=[0, 1])
@@ -281,7 +272,7 @@ def main(args):
 
     # Load dataset
     transform = transforms.Compose([
-        transforms.Grayscale(),
+        transforms.Grayscale(num_output_channels=1),
         transforms.ToTensor(),
         transforms.Normalize((0.5,), (0.5,))
     ])
@@ -290,6 +281,10 @@ def main(args):
         dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
     elif args.dataset == 'fmnist':
         dataset = datasets.FashionMNIST(root=args.data_dir, train=True, download=True, transform=transform)
+    elif args.dataset == 'emnist':
+        dataset = datasets.EMNIST(root=args.data_dir, split='byclass', train=True, download=True, transform=transform)
+    elif args.dataset == 'cifar10':
+        dataset = datasets.CIFAR10(root=args.data_dir, train=True, download=True, transform=transform)
 
     # Split dataset into training and validation sets
     train_size = int(0.8 * len(dataset))
@@ -302,8 +297,20 @@ def main(args):
     test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
 
     # Initialize the model, loss function, and optimizer
-    model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
-    # model = SetMLP(input_size, output_size).to(device)
+    input_size = {
+        'mnist': 28 * 28,
+        'fmnist': 28 * 28,
+        'emnist': 28 * 28,
+        'cifar10': 32 * 32,
+    }
+    hidden_size = 16
+    output_size = {
+        'mnist': 10,
+        'fmnist': 10,
+        'emnist': 62,
+        'cifar10': 10,
+    }
+    model = DynamicSparseMLP(input_size[args.dataset], hidden_size, output_size[args.dataset]).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
@@ -350,7 +357,7 @@ def main(args):
         'hidden_size': hidden_size,
         'output_size': output_size,
         'total_energy': '',
-        'dataset': 'MNIST',
+        'dataset': args.dataset,
         'stopped_at': None,
         'training_duration': None,
         'max_memory_allocated': 0,
@@ -570,7 +577,7 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = DynamicSparseMLP(input_size, hidden_size, output_size).to(device)
+    test_model = DynamicSparseMLP(input_size[args.dataset], hidden_size, output_size[args.dataset]).to(device)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
     #     try:
     #         print("Loading the best model")

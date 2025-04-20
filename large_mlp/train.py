@@ -301,7 +301,7 @@ def main(args):
 
     # Load MNIST dataset
     transform = transforms.Compose([
-        transforms.Grayscale(),
+        transforms.Grayscale(num_output_channels=1),
         transforms.ToTensor(),
         transforms.Normalize((0.5,), (0.5,))
     ])
@@ -310,6 +310,10 @@ def main(args):
         dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
     elif args.dataset == 'fmnist':
         dataset = datasets.FashionMNIST(root=args.data_dir, train=True, download=True, transform=transform)
+    elif args.dataset == 'emnist':
+        dataset = datasets.EMNIST(root=args.data_dir, split='byclass', train=True, download=True, transform=transform)
+    elif args.dataset == 'cifar10':
+        dataset = datasets.CIFAR10(root=args.data_dir, train=True, download=True, transform=transform)
 
     # Split dataset into training and validation sets
     train_size = int(0.8 * len(dataset))
@@ -322,7 +326,19 @@ def main(args):
     test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
 
     # Initialize the model, loss function, and optimizer
-    model = SetMLP(input_size, output_size).to(device)
+    input_size = {
+        'mnist': 28 * 28,
+        'fmnist': 28 * 28,
+        'emnist': 28 * 28,
+        'cifar10': 32 * 32,
+    }
+    output_size = {
+        'mnist': 10,
+        'fmnist': 10,
+        'emnist': 62,
+        'cifar10': 10,
+    }
+    model = SetMLP(input_size[args.dataset], output_size[args.dataset]).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
@@ -364,7 +380,7 @@ def main(args):
         'hidden_size': hidden_size,
         'output_size': output_size,
         'total_energy': '',
-        'dataset': 'MNIST',
+        'dataset': args.dataset,
         'stopped_at': None,
         'training_duration': None,
         'max_memory_allocated': 0,
@@ -586,7 +602,7 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = SetMLP(input_size, output_size).to(device)
+    test_model = SetMLP(input_size[args.dataset], output_size[args.dataset]).to(device)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
     #     try:
     #         print("Loading the best model")
