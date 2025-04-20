@@ -25,15 +25,6 @@ from early_stopping import EarlyStopping
 # Set random seed for reproducibility
 torch.manual_seed(42)
 
-# Hyperparameters
-input_size = 28 * 28
-hidden_size = 16
-output_size = 10 # The Number of MNIST Dataset Classes
-learning_rate = 0.001
-batch_size = 4
-epochs = 5
-final_sparsity = 0.5
-
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
 
@@ -378,9 +369,8 @@ def main(args):
         'learning_rate': args.learning_rate,
         'pruning_type': args.pruning_type,
         'final_sparsity': args.sparsity,
-        'input_size': input_size,
-        'hidden_size': hidden_size,
-        'output_size': output_size,
+        'input_size': input_size[args.dataset],
+        'output_size': output_size[args.dataset],
         'total_energy': '',
         'dataset': args.dataset,
         'stopped_at': None,
@@ -436,7 +426,7 @@ def main(args):
 
         for inputs, labels in train_loader:
             inputs, labels = inputs.to(device), labels.to(device)
-            inputs = inputs.view(-1, input_size)
+            inputs = inputs.view(-1, input_size[args.dataset])
             optimizer.zero_grad()
             outputs = model(inputs)
             loss = criterion(outputs, labels)
@@ -491,7 +481,7 @@ def main(args):
 
         for inputs, labels in val_loader:
             inputs, labels = inputs.to(device), labels.to(device)
-            inputs = inputs.view(-1, input_size)
+            inputs = inputs.view(-1, input_size[args.dataset])
 
             # Measure FLOPs for the forward pass
             flops = count_flops(model, inputs)
@@ -644,7 +634,7 @@ def main(args):
     with torch.no_grad():  # No need to calculate gradients during testing
         for inputs, labels in test_loader:
             inputs, labels = inputs.to(device), labels.to(device)
-            inputs = inputs.view(-1, input_size)
+            inputs = inputs.view(-1, input_size[args.dataset])
 
             # Measure FLOPs for the forward pass
             flops = count_flops(test_model, inputs)

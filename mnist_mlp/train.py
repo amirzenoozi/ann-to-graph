@@ -355,9 +355,9 @@ def main(args):
         'learning_rate': args.learning_rate,
         'pruning_type': args.pruning_type,
         'final_sparsity': args.sparsity,
-        'input_size': input_size,
+        'input_size': input_size[args.dataset],
         'hidden_size': hidden_size,
-        'output_size': output_size,
+        'output_size': output_size[args.dataset],
         'total_energy': '',
         'dataset': args.dataset,
         'stopped_at': None,
@@ -412,7 +412,7 @@ def main(args):
 
         for inputs, labels in train_loader:
             inputs, labels = inputs.to(device), labels.to(device)
-            inputs = inputs.view(-1, input_size)
+            inputs = inputs.view(-1, input_size[args.dataset])
             optimizer.zero_grad()
             outputs = model(inputs)
             loss = criterion(outputs, labels)
@@ -467,7 +467,7 @@ def main(args):
 
         for inputs, labels in val_loader:
             inputs, labels = inputs.to(device), labels.to(device)
-            inputs = inputs.view(-1, input_size)
+            inputs = inputs.view(-1, input_size[args.dataset])
 
             # Measure FLOPs for the forward pass
             flops = count_flops(model, inputs)
@@ -619,7 +619,7 @@ def main(args):
     with torch.no_grad():  # No need to calculate gradients during testing
         for inputs, labels in test_loader:
             inputs, labels = inputs.to(device), labels.to(device)
-            inputs = inputs.view(-1, input_size)
+            inputs = inputs.view(-1, input_size[args.dataset])
 
             # Measure FLOPs for the forward pass
             flops = count_flops(test_model, inputs)
