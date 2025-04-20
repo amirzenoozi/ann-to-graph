@@ -364,6 +364,8 @@ def main(args):
     dataset_names = {
         'mnist': 'MNIST',
         'fmnist': 'FashionMNIST',
+        'emnist': 'EMNIST',
+        'cifar10': 'CIFAR10',
     }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
     target_folder_name = f'Dataset-{dataset_names[args.dataset]}_LargeScale__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
