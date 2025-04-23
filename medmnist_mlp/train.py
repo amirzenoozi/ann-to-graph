@@ -285,9 +285,9 @@ def main(args):
     test_dataset = DataClass(split='test', transform=data_transform, download=True, as_rgb=False, size=None, root=args.data_dir)
 
     # Create the dataloaders
-    train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=4)
-    val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4)
-    test_loader = DataLoader(test_dataset, batch_size=4, shuffle=False, num_workers=4)
+    train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=4, drop_last=True)
+    val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4, drop_last=True)
+    test_loader = DataLoader(test_dataset, batch_size=4, shuffle=False, num_workers=4, drop_last=True)
 
     # Initialize the model, loss function, and optimizer
     model = DynamicSparseMLP(input_size, hidden_size, num_classes).to(device)
