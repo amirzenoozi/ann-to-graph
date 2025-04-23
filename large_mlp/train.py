@@ -302,7 +302,7 @@ def main(args):
     elif args.dataset == 'fmnist':
         dataset = datasets.FashionMNIST(root=args.data_dir, train=True, download=True, transform=transform)
     elif args.dataset == 'emnist':
-        dataset = datasets.EMNIST(root=args.data_dir, split='letters', train=True, download=True, transform=transform)
+        dataset = datasets.EMNIST(root=args.data_dir, split='balanced', train=True, download=True, transform=transform)
         # dataset = datasets.EMNIST(root=args.data_dir, split='byclass', train=True, download=True, transform=transform)
     elif args.dataset == 'cifar10':
         dataset = datasets.CIFAR10(root=args.data_dir, train=True, download=True, transform=transform)
