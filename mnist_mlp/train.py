@@ -308,7 +308,7 @@ def main(args):
     output_size = {
         'mnist': 10,
         'fmnist': 10,
-        'emnist': 26,
+        'emnist': 47,
         'cifar10': 10,
     }
     model = DynamicSparseMLP(input_size[args.dataset], hidden_size, output_size[args.dataset]).to(device)
