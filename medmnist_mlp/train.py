@@ -300,9 +300,9 @@ def main(args):
     elif args.pruning_type == 'erdos':
         erdos_renyi_pruning(model, args.sparsity)
 
-    criterion = nn.CrossEntropyLoss()
-    optimizer = Lion(model.parameters(), lr=args.learning_rate, weight_decay=1e-3, betas=(0.9, 0.99))
-    # optimizer = optim.SGD(model.parameters(), lr=args.learning_rate, weight_decay=1e-4, momentum=0.9, nesterov=True)
+    criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
+    # optimizer = Lion(model.parameters(), lr=args.learning_rate, weight_decay=1e-3, betas=(0.9, 0.99))
+    optimizer = optim.SGD(model.parameters(), lr=args.learning_rate, weight_decay=1e-4, momentum=0.9, nesterov=True)
     # optimizer = optim.Adam(model.parameters(), lr=args.learning_rate, weight_decay=1e-5, betas=(0.9, 0.999), eps=1e-08, amsgrad=False)
 
     warmup_epochs = 5
