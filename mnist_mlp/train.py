@@ -326,7 +326,7 @@ def main(args):
     # print(f'Before training: {nonzero}/{total} ({nonzero / total:.2%} non-zero)')
     # return False
 
-    criterion = nn.CrossEntropyLoss()
+    criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
     optimizer = optim.SGD(model.parameters(), lr=args.learning_rate)
 
     # Directory to save model checkpoints
