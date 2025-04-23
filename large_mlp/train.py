@@ -327,7 +327,7 @@ def main(args):
     output_size = {
         'mnist': 10,
         'fmnist': 10,
-        'emnist': 62,
+        'emnist': 26,
         'cifar10': 10,
     }
     model = SetMLP(input_size[args.dataset], output_size[args.dataset]).to(device)
