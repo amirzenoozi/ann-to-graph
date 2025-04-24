@@ -290,12 +290,18 @@ def main(args):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
 
-    # Load MNIST dataset
-    transform = transforms.Compose([
-        transforms.Grayscale(num_output_channels=1),
-        transforms.ToTensor(),
-        transforms.Normalize((0.5,), (0.5,))
-    ])
+    # Load dataset
+    if args.dataset != 'cifar10':
+        transform = transforms.Compose([
+            transforms.Grayscale(num_output_channels=1),
+            transforms.ToTensor(),
+            transforms.Normalize((0.5,), (0.5,))
+        ])
+    else:
+        transform = transforms.Compose([
+            transforms.ToTensor(),
+            transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
+        ])
 
     if args.dataset == 'mnist':
         dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
@@ -322,7 +328,7 @@ def main(args):
         'mnist': 28 * 28,
         'fmnist': 28 * 28,
         'emnist': 28 * 28,
-        'cifar10': 32 * 32,
+        'cifar10': 32 * 32 * 3,
     }
     output_size = {
         'mnist': 10,
