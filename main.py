@@ -7,7 +7,7 @@ import scripts as sc
 
 from pathlib import Path
 from mnist_mlp.model import DynamicSparseMLP
-from large_mlp.model import SetMLP
+from mlp.model_9000 import SetMLP
 from timeit import default_timer as timer
 
 

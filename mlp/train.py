@@ -4,20 +4,23 @@ import pathlib
 import torch
 import json
 import time
+import ucimlrepo
 
+import pandas as pd
 import torch.nn as nn
 import torch.optim as optim
 import matplotlib.pyplot as plt
-import torch.nn.utils.prune as tprune
+import pruning_methods as pmethods
 
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
-from torch.utils.data import DataLoader, random_split
+from torch.utils.data import DataLoader, random_split, TensorDataset
 from torchvision import datasets, transforms
 from torch.multiprocessing import freeze_support
-from erdos_renyi_pruning import ErdosRenyiPruningMethod
-from model import SetMLP
+from model_9000 import Main9000MLP
 from early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
@@ -25,12 +28,7 @@ torch.manual_seed(42)
 
 # Hyperparameters
 input_size = 28 * 28
-hidden_size = 16
 output_size = 10 # The Number of MNIST Dataset Classes
-learning_rate = 0.001
-batch_size = 4
-epochs = 5
-final_sparsity = 0.5
 
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
@@ -49,124 +47,43 @@ def parse_args():
     return parser.parse_args()
 
 
-def modify_weights_mocanu(model, sparsity, prune_percentage=0.2):
-    with torch.no_grad():
-        for name, module in model.named_modules():
-            if isinstance(module, nn.Linear):
-                if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
-                    # Access weight_mask and weight_orig
-                    weight_mask = module.weight_mask
-                    weight_orig = module.weight_orig
-                    weights = module.weight
-
-                    # Get the device of the weight tensor
-                    device = weights.device
-
-                    not_pruned_indices = (weight_mask == 1).nonzero(as_tuple=True)
-                    not_pruned_weights = weight_orig[not_pruned_indices]
-
-                    num_to_prune = int(not_pruned_weights.numel() * prune_percentage)
-                    positive_num = num_to_prune // 2
-                    negative_num = num_to_prune - positive_num
-
-                    if num_to_prune > 0:
-                        positive_weights = not_pruned_weights[not_pruned_weights > 0]
-                        if positive_weights.numel() > 0:
-                            positive_num = min(positive_num, positive_weights.numel())
-                            pos_indices = (not_pruned_weights > 0).nonzero(as_tuple=True)[0].to(device)
-                            smallest_pos_indices = pos_indices[torch.topk(positive_weights, positive_num, largest=False).indices].to(device)
-                        else:
-                            smallest_pos_indices = torch.tensor([], dtype=torch.long, device=device)
-
-                        negative_weights = not_pruned_weights[not_pruned_weights < 0]
-                        if negative_weights.numel() > 0:
-                            negative_num = min(negative_num, negative_weights.numel())
-                            neg_indices = (not_pruned_weights < 0).nonzero(as_tuple=True)[0].to(device)
-                            largest_neg_indices = neg_indices[torch.topk(negative_weights, negative_num, largest=True).indices].to(device)
-                        else:
-                            largest_neg_indices = torch.tensor([], dtype=torch.long, device=device)
-
-                    random_positive_weights = torch.randn(positive_num, device=device)
-                    random_negative_weights = -torch.randn(negative_num, device=device)
-
-                    prune_indices = torch.cat((smallest_pos_indices, largest_neg_indices))
-                    random_weights = torch.cat((random_positive_weights, random_negative_weights))
-
-                    if prune_indices.numel() > 0:
-                        row_indices = not_pruned_indices[0][prune_indices]
-                        col_indices = not_pruned_indices[1][prune_indices]
-
-                        # Remove the smallest weights that we found
-                        weight_mask.index_put_((row_indices, col_indices), torch.zeros_like(row_indices, dtype=weight_mask.dtype, device=device))
-
-                    # Generate new connections
-                    zero_mask_indices = (weight_mask == 0).nonzero(as_tuple=True)
-                    if len(zero_mask_indices[0]) >= num_to_prune:
-                        random_zero_indices = torch.randperm(len(zero_mask_indices[0]))[:num_to_prune]
-                        selected_zero_mask_indices = (zero_mask_indices[0][random_zero_indices], zero_mask_indices[1][random_zero_indices])
-                        weight_mask.index_put_(selected_zero_mask_indices, torch.ones(num_to_prune, dtype=weight_mask.dtype, device=device))
-
-
-                    # if name == 'fc3':
-                    #     print(positive_num, negative_num)
-                    #     print(positive_weights)
-                    #     print(negative_weights)
-                    #     print(weight_orig)
-                    #     print(row_indices, col_indices)
-
-
-def apply_pruning(model, amount):
-    for name, module in model.named_modules():
-        if isinstance(module, nn.Linear):
-            tprune.l1_unstructured(module, name='weight', amount=amount)
-
-
-def erdos_renyi_pruning(model, amount):
+def ucl_dataset_loader(dataset_id, batch_size=64):
     """
-    Apply Erdos-Renyi based pruning to a tensor in a module.
-
+    Load dataset from a CSV file and return a DataLoader.
     Args:
-        module (nn.Module): The module containing the tensor to prune.
-        p (float): The target sparsity level, a probability of pruning a given connection.
+        csv_file (str): Path to the CSV file containing the dataset.
+        batch_size (int): Batch size for the DataLoader.
+    Returns:
+        DataLoader: DataLoader for the dataset.
     """
-    name = 'weight'
-    with torch.no_grad():
-        for layer_name, module in model.named_modules():
-            if isinstance(module, nn.Linear):
-                ErdosRenyiPruningMethod.apply(module, name=name, p=amount)
-                # Make sure the `weight` attribute exists after pruning
-                setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
-    return module
+    data_frame = ucimlrepo.fetch_ucirepo(id=dataset_id)
 
+    X = data_frame.data.features
+    y = data_frame.data.targets
 
-def apply_random_pruning(model, amount):
-    # Apply Erdős–Rényi random graph initialization
-    for name, module in model.named_modules():
-        if isinstance(module, nn.Linear):
-            tprune.random_unstructured(module, name='weight', amount=amount)
+    # Handle missing values if any (you can also replace with mean, median, or remove rows/columns)
+    # Replace missing values with column mean
+    X = pd.DataFrame(X).fillna(X.mean()).values
 
+    # Scale the features
+    scaler = StandardScaler()
+    X_scaled = scaler.fit_transform(X)
 
-def remove_pruning(model):
-    for name, module in model.named_modules():
-        if isinstance(module, nn.Linear):
-            tprune.remove(module, 'weight')
+    # Convert data to PyTorch tensors
+    X_tensor = torch.tensor(X_scaled, dtype=torch.float32)
+    y_tensor = torch.tensor(y, dtype=torch.long)
 
+    # Split the dataset into train and test sets
+    X_train, X_test, y_train, y_test = train_test_split(X_tensor, y_tensor, test_size=0.2, random_state=42)
 
-def clean_state_dict(state_dict):
-    new_state_dict = {}
-    for key in state_dict:
-        # If we encounter 'weight_orig', apply the mask
-        if 'weight_orig' in key:
-            mask_key = key.replace('weight_orig', 'weight_mask')
-            if mask_key in state_dict:
-                # Apply the mask to the original weights
-                pruned_weight = state_dict[key] * state_dict[mask_key]
-                new_key = key.replace('weight_orig', 'weight')
-                new_state_dict[new_key] = pruned_weight
-        # Skip 'weight_mask' keys
-        elif 'weight_mask' not in key:
-            new_state_dict[key] = state_dict[key]
-    return new_state_dict
+    # Create DataLoader for mini-batch processing
+    train_dataset = TensorDataset(X_train, y_train)
+    test_dataset = TensorDataset(X_test, y_test)
+
+    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
+    test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
+
+    return train_loader, test_loader
 
 
 def generate_metrics_plot(train, val, target_directory, filename, early_stopping_epoch=None):
@@ -201,46 +118,23 @@ def generate_metrics_plot(train, val, target_directory, filename, early_stopping
     plt.savefig(os.path.join(target_directory, filename))
     # plt.show()
 
-
-def count_nonzero_weights(model):
-    total_params = 0
-    nonzero_params = 0
-    for name, param in model.named_parameters():
-        if 'weight' in name:
-            total_params += param.numel()
-            nonzero_params += param.nonzero().size(0)
-    return nonzero_params, total_params
-
-
 def main(args):
     # Check if GPU is available
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
 
-    # Load MNIST dataset
-    transform = transforms.Compose([transforms.Grayscale(), transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))])
-    dataset = datasets.MNIST(root=args.data_dir, train=True, download=False, transform=transform)
-
-    # Split dataset into training and validation sets
-    train_size = int(0.8 * len(dataset))
-    val_size = int((len(dataset) - train_size) / 2)
-    test_size = len(dataset) - train_size - val_size
-    train_dataset, val_dataset, test_dataset = random_split(dataset, [train_size, val_size, test_size])
-
-    train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=2)
-    val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
-    test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
+    train_loader, test_loader = ucl_dataset_loader(args.dataset, args.batch_size)
 
     # Initialize the model, loss function, and optimizer
-    model = SetMLP(input_size, output_size).to(device)
+    model = Main9000MLP(input_size, output_size).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
-        apply_pruning(model, args.sparsity)
+        model = pmethods.l1_pruning_technique(model, args.sparsity)
     elif args.pruning_type == 'manual':
-        apply_random_pruning(model, args.sparsity)
+        model = pmethods.random_pruning_technique(model, args.sparsity)
     elif args.pruning_type == 'erdos':
-        erdos_renyi_pruning(model, args.sparsity)
+        model = pmethods.erdos_renyi_initiate_model(model, args.sparsity)
 
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.SGD(model.parameters(), lr=args.learning_rate)
@@ -267,7 +161,6 @@ def main(args):
         'pruning_type': args.pruning_type,
         'final_sparsity': args.sparsity,
         'input_size': input_size,
-        'hidden_size': hidden_size,
         'output_size': output_size,
         'total_energy': '',
         'dataset': 'MNIST',
@@ -305,7 +198,7 @@ def main(args):
 
         # Calculate current sparsity level based on schedule
         if args.pruning_type == 'manual' or args.pruning_type == 'erdos':
-            modify_weights_mocanu(model, args.sparsity, 0.2)
+            model = pmethods.modify_weights_with_set(model, 0.2)
 
         total_loss = 0
         correct_train = 0
@@ -446,38 +339,23 @@ def main(args):
 
     # Remove the pruning reparametrizations to make the model explicitly sparse
     if args.pruning_type in ['manual', 'before']:
-        remove_pruning(model)
+        pmethods.remove_pruning(model)
 
     if args.pruning_type == 'after':
         # Load the best model before pruning
         best_model_path = os.path.join(target_directory, f'model_epoch_{args.epochs}.pth')
         model.load_state_dict(torch.load(best_model_path))
 
-        # Debug: Before pruning
-        # nonzero, total = count_nonzero_weights(model)
-        # print(f'Before pruning: {nonzero}/{total} ({nonzero / total:.2%} non-zero)')
-
         # Apply pruning
-        apply_pruning(model, args.sparsity)
-        remove_pruning(model)
-
-        # Debug: After pruning
-        # nonzero, total = count_nonzero_weights(model)
-        # print(f'After pruning: {nonzero}/{total} ({nonzero / total:.2%} non-zero)')
+        model = pmethods.l1_pruning_technique(model, args.sparsity)
+        model = pmethods.remove_pruning(model)
 
         # Save the pruned best model
         checkpoint_path = os.path.join(target_directory, f'post_pruned_model.pth')
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = SetMLP(input_size, output_size).to(device)
-    # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
-    #     try:
-    #         print("Loading the best model")
-    #         cleaned_state_dict = torch.load(os.path.join(target_directory, 'best_model.pth'))
-    #     except FileNotFoundError:
-    #         print("Load the 'stopped_at' epoch")
-    #         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{training_info["stopped_at"]}.pth'))
+    test_model = Main9000MLP(input_size, output_size).to(device)
     if args.pruning_type == 'after':
         try:
             print("Loading the post-pruned model")
@@ -489,7 +367,7 @@ def main(args):
         print("Loading the last saved model")
         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
 
-    test_model.load_state_dict(clean_state_dict(cleaned_state_dict))
+    test_model.load_state_dict(pmethods.mlp_mask_remover(cleaned_state_dict))
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     test_model.eval()
     correct_test = 0
@@ -548,6 +426,8 @@ def main(args):
     print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
     print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
     print(f'Total Training Time: {total_training_time:.6f} seconds')
+    print('=====================================')
+    print('Checkpoints saved in:', target_directory)
     print('=====================================')
 
     # Save the test results to the training_info dictionary

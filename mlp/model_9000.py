@@ -3,9 +3,9 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
-class SetMLP(nn.Module):
+class Main9000MLP(nn.Module):
     def __init__(self, input_size, num_classes):
-        super(SetMLP, self).__init__()
+        super(Main9000MLP, self).__init__()
 
         self.flatten = nn.Flatten()
 
