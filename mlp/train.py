@@ -14,13 +14,13 @@ import torch.optim as optim
 import matplotlib.pyplot as plt
 import pruning_methods as pmethods
 
+from codecarbon import EmissionsTracker
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
-from torch.utils.data import DataLoader, random_split, TensorDataset
-from torchvision import datasets, transforms
+from torch.utils.data import DataLoader, TensorDataset
 from torch.multiprocessing import freeze_support
 from model_9000 import Main9000MLP
 from early_stopping import EarlyStopping
@@ -200,11 +200,14 @@ def main(args):
     # Training loop
     total_training_time = 0
     total_training_energy = 0
+    total_training_co2 = 0
+    training_co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True)
     py_rapl_training = pyRAPL.Measurement('training')
     monitor.begin_window("training")
     py_rapl_training.begin()
     for epoch in range(args.epochs):
         monitor.begin_window("epoch")
+        training_co2_tracker.start()
         torch.cuda.reset_peak_memory_stats()
         epoch_start_time = time.time()
         model.train()
@@ -240,6 +243,7 @@ def main(args):
         # End timer for the current epoch
         epoch_training_time = time.time() - epoch_start_time
         total_training_time += epoch_training_time
+        total_training_co2 += training_co2_tracker.stop()
 
         # End energy for the current epoch
         measurement = monitor.end_window("epoch")
@@ -358,7 +362,9 @@ def main(args):
 
     total_inference_time = 0
     total_inference_energy = 0
+    total_inference_co2 = 0
     num_batches = 0
+    test_co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True)
 
     with torch.no_grad():  # No need to calculate gradients during testing
         for inputs, labels in test_loader:
@@ -366,9 +372,11 @@ def main(args):
             inputs = inputs.view(-1, input_size)
 
             monitor.begin_window("inference")
+            test_co2_tracker.start()
             start_time = time.time()
             outputs = test_model(inputs)
             end_time = time.time()
+            total_inference_co2 += test_co2_tracker.stop()
             inference_measurement = monitor.end_window("inference")
 
             batch_inference_time = end_time - start_time
@@ -407,6 +415,8 @@ def main(args):
     print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
     print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
     print(f'Total Training Time: {total_training_time:.6f} seconds')
+    print(f'Total Training CO2 Emissions: {total_training_co2}')
+    print(f'Total Inference CO2 Emissions: {total_inference_co2}')
     print('=====================================')
     print('Checkpoints saved in:', target_directory)
     print('=====================================')
@@ -423,6 +433,8 @@ def main(args):
         'avg_inference_time_per_batch': avg_inference_time_per_batch,
         'avg_inference_energy_per_batch': avg_inference_energy_per_batch,
         'total_training_time': total_training_time,
+        'total_training_co2': total_training_co2,
+        'total_inference_co2': total_inference_co2,
     }
 
     # Save the training plot metrics
