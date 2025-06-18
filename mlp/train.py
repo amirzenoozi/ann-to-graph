@@ -27,7 +27,7 @@ from early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
 torch.manual_seed(42)
-# pyRAPL.setup()
+pyRAPL.setup()
 
 # Hyperparameters
 output_size = 2 # The Number of MNIST Dataset Classes
