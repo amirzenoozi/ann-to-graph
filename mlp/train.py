@@ -62,8 +62,11 @@ def ucl_dataset_loader(dataset_id, batch_size=64):
     X = data_frame.data.features
     y = data_frame.data.targets
 
+    if isinstance(y, pd.DataFrame):  # Check if target is in DataFrame format
+        y = y.iloc[:, 0]
+
     # Replace 'M' with 1 (malignant) and 'B' with 0 (benign) in the target Series
-    y = y.apply(lambda label: 1 if label == 'M' else 0)
+    y = y.replace({'M': 1, 'B': 0})
 
     # Handle missing values if any (you can also replace with mean, median, or remove rows/columns)
     # Replace missing values with column mean
@@ -75,7 +78,7 @@ def ucl_dataset_loader(dataset_id, batch_size=64):
 
     # Convert data to PyTorch tensors
     X_tensor = torch.tensor(X_scaled, dtype=torch.float32)
-    y_tensor = torch.tensor(y, dtype=torch.long)
+    y_tensor = torch.tensor(y.values, dtype=torch.long)
 
     # Split the dataset into train and test sets
     X_train, X_test, y_train, y_test = train_test_split(X_tensor, y_tensor, test_size=0.2, random_state=42)
