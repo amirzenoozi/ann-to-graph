@@ -125,6 +125,8 @@ def mlp_mask_remover(state_dict) -> dict:
                 new_key = key.replace('weight_orig', 'weight')
                 new_state_dict[new_key] = pruned_weight
         # Skip 'weight_mask' keys
-        elif 'weight_mask' not in key:
+        elif 'weight_mask' not in key and 'weight_orig' not in key:
             new_state_dict[key] = state_dict[key]
+
+    print(new_state_dict.keys(), state_dict.keys())
     return new_state_dict
