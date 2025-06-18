@@ -1,7 +1,7 @@
 import argparse
 import os
 import pathlib
-from pyexpat import features
+import pyRAPL
 
 import torch
 import json
@@ -27,6 +27,7 @@ from early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
 torch.manual_seed(42)
+pyRAPL.setup()
 
 # Hyperparameters
 output_size = 2 # The Number of MNIST Dataset Classes
@@ -48,7 +49,7 @@ def parse_args():
     return parser.parse_args()
 
 
-def ucl_dataset_loader(dataset_id, batch_size=64):
+def uci_dataset_loader(dataset_id, batch_size=64):
     """
     Load dataset from a CSV file and return a DataLoader.
     Args:
@@ -133,7 +134,7 @@ def main(args):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
 
-    train_loader, test_loader, input_size = ucl_dataset_loader(args.dataset, args.batch_size)
+    train_loader, test_loader, input_size = uci_dataset_loader(args.dataset, args.batch_size)
 
     # Initialize the model, loss function, and optimizer
     model = Main9000MLP(input_size, output_size).to(device)
@@ -199,7 +200,9 @@ def main(args):
     # Training loop
     total_training_time = 0
     total_training_energy = 0
+    py_rapl_training = pyRAPL.Measurement('training')
     monitor.begin_window("training")
+    py_rapl_training.begin()
     for epoch in range(args.epochs):
         monitor.begin_window("epoch")
         torch.cuda.reset_peak_memory_stats()
@@ -304,10 +307,12 @@ def main(args):
                 # break
 
     # Calculate the total training energy
+    py_rapl_training.end()
     measurement = monitor.end_window("training")
     training_info['total_energy'] = f'{total_training_energy} J'
     print(f"Entire Training Energy: {total_training_energy} J")
     print(f"Entire Training and Validation Energy: {measurement.total_energy} J")
+    print(f"pyRAPL Training Energy: {py_rapl_training.result}")
     # Calculate the total training duration
     training_info['training_duration'] = f'{total_training_time} seconds'
     # Calculate the maximum memory allocated during training
