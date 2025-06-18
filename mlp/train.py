@@ -118,6 +118,7 @@ def generate_metrics_plot(train, val, target_directory, filename, early_stopping
     plt.savefig(os.path.join(target_directory, filename))
     # plt.show()
 
+
 def main(args):
     # Check if GPU is available
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -254,35 +255,6 @@ def main(args):
         all_labels_val = []
         all_predictions_val = []
 
-        for inputs, labels in val_loader:
-            inputs, labels = inputs.to(device), labels.to(device)
-            inputs = inputs.view(-1, input_size)
-            outputs = model(inputs)
-            loss = criterion(outputs, labels)
-            val_loss += loss.item()
-
-            _, predicted = torch.max(outputs.data, 1)
-            total_val += labels.size(0)
-            correct_val += (predicted == labels).sum().item()
-
-            # Store labels and predictions for metrics calculation
-            all_labels_val.extend(labels.cpu().numpy())
-            all_predictions_val.extend(predicted.cpu().numpy())
-
-        avg_val_loss = val_loss / len(val_loader)
-        val_losses.append(avg_val_loss)
-
-        val_accuracy = 100 * correct_val / total_val
-        val_accuracies.append(val_accuracy)
-
-        # Calculate additional metrics for validation data
-        val_precision = precision_score(all_labels_val, all_predictions_val, average='macro', zero_division=0)
-        val_precisions.append(val_precision)
-        val_recall = recall_score(all_labels_val, all_predictions_val, average='macro')
-        val_recalls.append(val_recall)
-        val_f1 = f1_score(all_labels_val, all_predictions_val, average='macro')
-        val_f1s.append(val_f1)
-
         # Calculate the epoch training duration
         epoch_end_time = time.time()
 
@@ -290,8 +262,8 @@ def main(args):
         memory_allocated = torch.cuda.max_memory_allocated()
         epoch_memory_allocated.append(memory_allocated)
 
-        print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, Val Loss: {avg_val_loss:.4f}, '
-              f'Train Accuracy: {train_accuracy:.2f}%, Val Accuracy: {val_accuracy:.2f}%, Energy: {measurement.total_energy}J')
+        print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, '
+              f'Train Accuracy: {train_accuracy:.2f}%, Energy: {measurement.total_energy}J')
 
         if not os.path.exists(target_directory):
             os.makedirs(target_directory)
@@ -304,15 +276,10 @@ def main(args):
         # Store the training information
         training_info['epochs'][epoch] = {
             'train_loss': avg_train_loss,
-            'val_loss': avg_val_loss,
             'train_accuracy': train_accuracy,
-            'val_accuracy': val_accuracy,
             'train_precision': train_precision,
-            'val_precision': val_precision,
             'train_recall': train_recall,
-            'val_recall': val_recall,
             'train_f1': train_f1,
-            'val_f1': val_f1,
             'energy': f'{measurement.total_energy}J',
             'train_and_validation_duration': f'{epoch_end_time - epoch_start_time} seconds',
             'epoch_training_duration': f'{epoch_training_time} seconds',
@@ -321,7 +288,7 @@ def main(args):
 
         # Early stopping
         if training_info['stopped_at'] is None and epoch > 10:
-            early_stopping(avg_val_loss, model)
+            early_stopping(avg_train_loss, model)
             if early_stopping.early_stop:
                 training_info['stopped_at'] = epoch
                 print("Early stopping in epoch: ", epoch)
