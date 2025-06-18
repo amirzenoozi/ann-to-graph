@@ -45,7 +45,8 @@ def parse_args():
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
-    parser.add_argument('-C', '--eval_device', type=str, default='cuda', help='Device to evaluate the model on: Default is cuda')
+    parser.add_argument('-T', '--test_device', type=str, default='cuda', help='Device to evaluate the model on: Default is cuda')
+    parser.add_argument('-F', '--set_fraction', type=float, default=0.2, help='The Fraction of weight replacement in the SET method: Default is 0.2')
 
     return parser.parse_args()
 
@@ -296,7 +297,7 @@ def main(args):
 
         # Calculate current sparsity level based on schedule
         if args.pruning_type == 'manual' or args.pruning_type == 'erdos':
-            model = pmethods.modify_weights_with_set(model, 0.2)
+            model = pmethods.modify_weights_with_set(model, args.fraction)
 
         total_loss = 0
         correct_train = 0
@@ -430,12 +431,12 @@ def main(args):
         print("Loading the last saved model")
         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
 
-    test_model = Main9000MLP(input_size, output_size).to(args.eval_device)
+    test_model = Main9000MLP(input_size, output_size).to(args.test_device)
     test_model.load_state_dict(pmethods.mlp_mask_remover(cleaned_state_dict))
     print()
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     py_rapl_test = pyRAPL.Measurement('inference')
-    evaluation_results = evaluate_model(test_model, test_loader, args.eval_device, monitor, input_size, py_rapl_test)
+    evaluation_results = evaluate_model(test_model, test_loader, args.test_device, monitor, input_size, py_rapl_test)
 
     print('=====================================')
     print('Test Results:')
