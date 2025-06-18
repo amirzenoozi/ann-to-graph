@@ -130,7 +130,7 @@ def generate_metrics_plot(train, val, target_directory, filename, early_stopping
     # plt.show()
 
 
-def evaluate_model(model, test_loader, device, monitor, input_size):
+def evaluate_model(model, test_loader, device, monitor, input_size, measurement):
     """
     Evaluate the model on the test set and return accuracy, precision, recall, and F1 score.
     Args:
@@ -139,6 +139,7 @@ def evaluate_model(model, test_loader, device, monitor, input_size):
         device (torch.device): Device to run the model on (CPU or GPU).
         monitor (Monitor): Monitor is an object to track metrics during training.
         input_size (int): Size of the input features.
+        measurement: pyRAPL measurement object to track energy consumption.
     Returns:
         dict: Dictionary containing accuracy, precision, recall, and F1 score.
     """
@@ -160,11 +161,13 @@ def evaluate_model(model, test_loader, device, monitor, input_size):
             inputs = inputs.view(-1, input_size)
 
             monitor.begin_window("inference")
+            measurement.begin()
             test_co2_tracker.start()
             start_time = time.time()
             outputs = model(inputs)
             end_time = time.time()
             total_inference_co2 += test_co2_tracker.stop()
+            measurement.end()
             inference_measurement = monitor.end_window("inference")
 
             batch_inference_time = end_time - start_time
@@ -204,6 +207,7 @@ def evaluate_model(model, test_loader, device, monitor, input_size):
         'avg_inference_energy_per_batch': avg_inference_energy_per_batch,
         'flops_per_second': flops_per_second,
         'total_inference_co2': total_inference_co2,
+        'pyrapl_energy': measurement.result,
     }
 
 def main(args):
@@ -393,6 +397,8 @@ def main(args):
     training_info['total_energy'] = f'{total_training_energy} J'
     print(f"Entire Training Energy: {total_training_energy} J")
     print(f"Entire Training and Validation Energy: {measurement.total_energy} J")
+    # pkg parameters: list of the CPU energy consumption -expressed in micro Joules- (one value for each socket) if None, no CPU energy consumption was recorded
+    # dram parameters: list of the RAM energy consumption -expressed in seconds- (one value for each socket) if None, no RAM energy consumption was recorded
     print(f"pyRAPL Training Energy: {py_rapl_training.result}")
     # Calculate the total training duration
     training_info['training_duration'] = f'{total_training_time} seconds'
@@ -431,7 +437,8 @@ def main(args):
     test_model = Main9000MLP(input_size, output_size).to(args.eval_device)
     test_model.load_state_dict(pmethods.mlp_mask_remover(cleaned_state_dict))
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
-    evaluation_results = evaluate_model(test_model, test_loader, args.eval_device, monitor, input_size)
+    py_rapl_test = pyRAPL.Measurement('inference')
+    evaluation_results = evaluate_model(test_model, test_loader, args.eval_device, monitor, input_size, py_rapl_test)
 
     print('=====================================')
     print('Test Results:')
@@ -447,6 +454,7 @@ def main(args):
     print(f'Total Training Time: {total_training_time:.6f} seconds')
     print(f'Total Training CO2 Emissions: {total_training_co2}')
     print(f'Total Inference CO2 Emissions: {evaluation_results["total_inference_co2"]}')
+    print(f'pyRAPL Inference Energy: {evaluation_results["pyrapl_energy"]}')
     print(f'FLOPs per second: {evaluation_results["flops_per_second"]} FLOPs/s')
     print('=====================================')
     print('Checkpoints saved in:', target_directory)
@@ -466,6 +474,7 @@ def main(args):
         'total_training_time': total_training_time,
         'total_training_co2': total_training_co2,
         'total_inference_co2': evaluation_results['total_inference_co2'],
+        'pyrapl_energy': evaluation_results['pyrapl_energy'],
     }
 
     # Save the training plot metrics
