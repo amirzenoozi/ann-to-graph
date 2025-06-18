@@ -406,10 +406,6 @@ def main(args):
     # Calculate the maximum memory allocated during training
     training_info['max_memory_allocated'] = f'{max(epoch_memory_allocated) / (1024 ** 2):.2f} MB'
 
-    # Remove the pruning reparametrizations to make the model explicitly sparse
-    if args.pruning_type in ['manual', 'before']:
-        pmethods.remove_pruning(model)
-
     if args.pruning_type == 'after':
         # Load the best model before pruning
         best_model_path = os.path.join(target_directory, f'model_epoch_{args.epochs}.pth')
@@ -417,7 +413,6 @@ def main(args):
 
         # Apply pruning
         model = pmethods.l1_pruning_technique(model, args.sparsity)
-        model = pmethods.remove_pruning(model)
 
         # Save the pruned best model
         checkpoint_path = os.path.join(target_directory, f'post_pruned_model.pth')
@@ -436,7 +431,8 @@ def main(args):
         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
 
     test_model = Main9000MLP(input_size, output_size).to(args.eval_device)
-    test_model.load_state_dict(pmethods.mlp_mask_remover(cleaned_state_dict))
+    test_model.load_state_dict(cleaned_state_dict)
+    test_model = pmethods.remove_pruning(test_model)
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     py_rapl_test = pyRAPL.Measurement('inference')
     evaluation_results = evaluate_model(test_model, test_loader, args.eval_device, monitor, input_size, py_rapl_test)
