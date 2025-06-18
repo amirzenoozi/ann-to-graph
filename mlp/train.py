@@ -36,7 +36,7 @@ global_path_directory = None
 
 
 def parse_args():
-    desc = "Train a model to classify images of dogs and cats"
+    desc = "Supported Options for The Training Process:"
     parser = argparse.ArgumentParser(description=desc)
     parser.add_argument('-E', '--epochs', type=int, default=10, help='Number of epochs to train the model: Default is 10')
     parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 64')
@@ -209,6 +209,7 @@ def evaluate_model(model, test_loader, device, monitor, input_size, measurement)
         'total_inference_co2': total_inference_co2,
         'pyrapl_energy': measurement.result,
     }
+
 
 def main(args):
     # Check if GPU is available
