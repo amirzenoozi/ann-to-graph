@@ -432,55 +432,6 @@ def main(args):
     test_model.load_state_dict(pmethods.mlp_mask_remover(cleaned_state_dict))
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     evaluation_results = evaluate_model(test_model, test_loader, args.eval_device, monitor, input_size)
-    # test_model.eval()
-    # correct_test = 0
-    # total_test = 0
-    # all_labels_test = []
-    # all_predictions_test = []
-    #
-    # total_inference_time = 0
-    # total_inference_energy = 0
-    # total_inference_co2 = 0
-    # num_batches = 0
-    # test_co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True)
-
-    # with torch.no_grad():  # No need to calculate gradients during testing
-    #     for inputs, labels in test_loader:
-    #         inputs, labels = inputs.to(device), labels.to(device)
-    #         inputs = inputs.view(-1, input_size)
-    #
-    #         monitor.begin_window("inference")
-    #         test_co2_tracker.start()
-    #         start_time = time.time()
-    #         outputs = test_model(inputs)
-    #         end_time = time.time()
-    #         total_inference_co2 += test_co2_tracker.stop()
-    #         inference_measurement = monitor.end_window("inference")
-    #
-    #         batch_inference_time = end_time - start_time
-    #         total_inference_time += batch_inference_time
-    #         total_inference_energy += inference_measurement.total_energy
-    #         num_batches += 1
-    #
-    #         _, predicted = torch.max(outputs.data, 1)
-    #         total_test += labels.size(0)
-    #         correct_test += (predicted == labels).sum().item()
-    #
-    #         # Store labels and predictions for metrics calculation
-    #         all_labels_test.extend(labels.cpu().numpy())
-    #         all_predictions_test.extend(predicted.cpu().numpy())
-    #
-    # # Calculate average inference time per batch
-    # avg_inference_time_per_batch = total_inference_time / num_batches
-    # avg_inference_energy_per_batch = total_inference_energy / num_batches
-    #
-    # test_accuracy = 100 * correct_test / total_test
-    # flops_per_second = model.flops * len(test_loader) / total_inference_time
-    #
-    # # Calculate additional metrics for test data
-    # test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
-    # test_recall = recall_score(all_labels_test, all_predictions_test, average='macro')
-    # test_f1 = f1_score(all_labels_test, all_predictions_test, average='macro')
 
     print('=====================================')
     print('Test Results:')
