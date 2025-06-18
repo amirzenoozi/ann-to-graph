@@ -31,8 +31,8 @@ torch.manual_seed(42)
 
 # Hyperparameters
 output_size = 2 # The Number of MNIST Dataset Classes
-
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+global_path_directory = None
 
 
 def parse_args():
@@ -45,6 +45,7 @@ def parse_args():
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
+    parser.add_argument('-C', '--eval_device', type=str, default='cuda', help='Device to evaluate the model on: Default is cuda')
 
     return parser.parse_args()
 
@@ -129,6 +130,82 @@ def generate_metrics_plot(train, val, target_directory, filename, early_stopping
     # plt.show()
 
 
+def evaluate_model(model, test_loader, device, monitor, input_size):
+    """
+    Evaluate the model on the test set and return accuracy, precision, recall, and F1 score.
+    Args:
+        model (nn.Module): The trained model.
+        test_loader (DataLoader): DataLoader for the test set.
+        device (torch.device): Device to run the model on (CPU or GPU).
+        monitor (Monitor): Monitor is an object to track metrics during training.
+        input_size (int): Size of the input features.
+    Returns:
+        dict: Dictionary containing accuracy, precision, recall, and F1 score.
+    """
+    model.eval()
+    correct_test = 0
+    total_test = 0
+    all_labels_test = []
+    all_predictions_test = []
+
+    total_inference_time = 0
+    total_inference_energy = 0
+    total_inference_co2 = 0
+    num_batches = 0
+    test_co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True)
+
+    with torch.no_grad():  # No need to calculate gradients during testing
+        for inputs, labels in test_loader:
+            inputs, labels = inputs.to(device), labels.to(device)
+            inputs = inputs.view(-1, input_size)
+
+            monitor.begin_window("inference")
+            test_co2_tracker.start()
+            start_time = time.time()
+            outputs = model(inputs)
+            end_time = time.time()
+            total_inference_co2 += test_co2_tracker.stop()
+            inference_measurement = monitor.end_window("inference")
+
+            batch_inference_time = end_time - start_time
+            total_inference_time += batch_inference_time
+            total_inference_energy += inference_measurement.total_energy
+            num_batches += 1
+
+            _, predicted = torch.max(outputs.data, 1)
+            total_test += labels.size(0)
+            correct_test += (predicted == labels).sum().item()
+
+            # Store labels and predictions for metrics calculation
+            all_labels_test.extend(labels.cpu().numpy())
+            all_predictions_test.extend(predicted.cpu().numpy())
+
+    # Calculate average inference time per batch
+    avg_inference_time_per_batch = total_inference_time / num_batches
+    avg_inference_energy_per_batch = total_inference_energy / num_batches
+
+    test_accuracy = 100 * correct_test / total_test
+    flops_per_second = model.flops * len(test_loader) / total_inference_time
+
+    # Calculate additional metrics for test data
+    test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
+    test_recall = recall_score(all_labels_test, all_predictions_test, average='macro')
+    test_f1 = f1_score(all_labels_test, all_predictions_test, average='macro')
+
+    return {
+        'test_accuracy': test_accuracy,
+        'test_precision': test_precision,
+        'test_recall': test_recall,
+        'test_f1': test_f1,
+        'total_inference_time': total_inference_time,
+        'total_inference_energy': total_inference_energy,
+        'num_batches': num_batches,
+        'avg_inference_time_per_batch': avg_inference_time_per_batch,
+        'avg_inference_energy_per_batch': avg_inference_energy_per_batch,
+        'flops_per_second': flops_per_second,
+        'total_inference_co2': total_inference_co2,
+    }
+
 def main(args):
     # Check if GPU is available
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -161,7 +238,7 @@ def main(args):
         'after': 'PostTraining',
     }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-    target_folder_name = f'Dataset-MNIST_LargeScale__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
+    target_folder_name = f'Dataset-UCI-{args.dataset}__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
     target_directory = os.path.join(checkpoint_dir, target_folder_name)
 
     # Training information
@@ -340,7 +417,6 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = Main9000MLP(input_size, output_size).to(device)
     if args.pruning_type == 'after':
         try:
             print("Loading the post-pruned model")
@@ -352,89 +428,93 @@ def main(args):
         print("Loading the last saved model")
         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
 
+    test_model = Main9000MLP(input_size, output_size).to(args.eval_device)
     test_model.load_state_dict(pmethods.mlp_mask_remover(cleaned_state_dict))
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
-    test_model.eval()
-    correct_test = 0
-    total_test = 0
-    all_labels_test = []
-    all_predictions_test = []
+    evaluation_results = evaluate_model(test_model, test_loader, args.eval_device, monitor, input_size)
+    # test_model.eval()
+    # correct_test = 0
+    # total_test = 0
+    # all_labels_test = []
+    # all_predictions_test = []
+    #
+    # total_inference_time = 0
+    # total_inference_energy = 0
+    # total_inference_co2 = 0
+    # num_batches = 0
+    # test_co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True)
 
-    total_inference_time = 0
-    total_inference_energy = 0
-    total_inference_co2 = 0
-    num_batches = 0
-    test_co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True)
-
-    with torch.no_grad():  # No need to calculate gradients during testing
-        for inputs, labels in test_loader:
-            inputs, labels = inputs.to(device), labels.to(device)
-            inputs = inputs.view(-1, input_size)
-
-            monitor.begin_window("inference")
-            test_co2_tracker.start()
-            start_time = time.time()
-            outputs = test_model(inputs)
-            end_time = time.time()
-            total_inference_co2 += test_co2_tracker.stop()
-            inference_measurement = monitor.end_window("inference")
-
-            batch_inference_time = end_time - start_time
-            total_inference_time += batch_inference_time
-            total_inference_energy += inference_measurement.total_energy
-            num_batches += 1
-
-            _, predicted = torch.max(outputs.data, 1)
-            total_test += labels.size(0)
-            correct_test += (predicted == labels).sum().item()
-
-            # Store labels and predictions for metrics calculation
-            all_labels_test.extend(labels.cpu().numpy())
-            all_predictions_test.extend(predicted.cpu().numpy())
-
-    # Calculate average inference time per batch
-    avg_inference_time_per_batch = total_inference_time / num_batches
-    avg_inference_energy_per_batch = total_inference_energy / num_batches
-
-    test_accuracy = 100 * correct_test / total_test
-
-    # Calculate additional metrics for test data
-    test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
-    test_recall = recall_score(all_labels_test, all_predictions_test, average='macro')
-    test_f1 = f1_score(all_labels_test, all_predictions_test, average='macro')
+    # with torch.no_grad():  # No need to calculate gradients during testing
+    #     for inputs, labels in test_loader:
+    #         inputs, labels = inputs.to(device), labels.to(device)
+    #         inputs = inputs.view(-1, input_size)
+    #
+    #         monitor.begin_window("inference")
+    #         test_co2_tracker.start()
+    #         start_time = time.time()
+    #         outputs = test_model(inputs)
+    #         end_time = time.time()
+    #         total_inference_co2 += test_co2_tracker.stop()
+    #         inference_measurement = monitor.end_window("inference")
+    #
+    #         batch_inference_time = end_time - start_time
+    #         total_inference_time += batch_inference_time
+    #         total_inference_energy += inference_measurement.total_energy
+    #         num_batches += 1
+    #
+    #         _, predicted = torch.max(outputs.data, 1)
+    #         total_test += labels.size(0)
+    #         correct_test += (predicted == labels).sum().item()
+    #
+    #         # Store labels and predictions for metrics calculation
+    #         all_labels_test.extend(labels.cpu().numpy())
+    #         all_predictions_test.extend(predicted.cpu().numpy())
+    #
+    # # Calculate average inference time per batch
+    # avg_inference_time_per_batch = total_inference_time / num_batches
+    # avg_inference_energy_per_batch = total_inference_energy / num_batches
+    #
+    # test_accuracy = 100 * correct_test / total_test
+    # flops_per_second = model.flops * len(test_loader) / total_inference_time
+    #
+    # # Calculate additional metrics for test data
+    # test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
+    # test_recall = recall_score(all_labels_test, all_predictions_test, average='macro')
+    # test_f1 = f1_score(all_labels_test, all_predictions_test, average='macro')
 
     print('=====================================')
     print('Test Results:')
-    print(f'Test Accuracy: {test_accuracy:.2f}%')
-    print(f'Test Precision: {test_precision:.4f}')
-    print(f'Test Recall: {test_recall:.4f}')
-    print(f'Test F1 Score: {test_f1:.4f}')
-    print(f'Total Inference Time: {total_inference_time:.6f} seconds')
-    print(f'Total Inference Energy: {total_inference_energy:.6f} J')
-    print(f'Total Number of Batches: {num_batches}')
-    print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
-    print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
+    print(f'Test Accuracy: {evaluation_results["test_accuracy"]:.2f}%')
+    print(f'Test Precision: {evaluation_results["test_precision"]:.4f}')
+    print(f'Test Recall: {evaluation_results["test_recall"]:.4f}')
+    print(f'Test F1 Score: {evaluation_results["test_f1"]:.4f}')
+    print(f'Total Inference Time: {evaluation_results["total_inference_time"]:.6f} seconds')
+    print(f'Total Inference Energy: {evaluation_results["total_inference_energy"]:.6f} J')
+    print(f'Total Number of Batches: {evaluation_results["num_batches"]}')
+    print(f'Average Inference Time per Batch: {evaluation_results["avg_inference_time_per_batch"]:.6f} seconds')
+    print(f'Average Inference Energy per Batch: {evaluation_results["avg_inference_energy_per_batch"]:.6f} J')
     print(f'Total Training Time: {total_training_time:.6f} seconds')
     print(f'Total Training CO2 Emissions: {total_training_co2}')
-    print(f'Total Inference CO2 Emissions: {total_inference_co2}')
+    print(f'Total Inference CO2 Emissions: {evaluation_results["total_inference_co2"]}')
+    print(f'FLOPs per second: {evaluation_results["flops_per_second"]} FLOPs/s')
     print('=====================================')
     print('Checkpoints saved in:', target_directory)
     print('=====================================')
 
     # Save the test results to the training_info dictionary
     training_info['test_results'] = {
-        'test_accuracy': test_accuracy,
-        'test_precision': test_precision,
-        'test_recall': test_recall,
-        'test_f1': test_f1,
-        'total_inference_time': total_inference_time,
-        'total_inference_energy': total_inference_energy,
-        'num_batches': num_batches,
-        'avg_inference_time_per_batch': avg_inference_time_per_batch,
-        'avg_inference_energy_per_batch': avg_inference_energy_per_batch,
+        'test_accuracy': evaluation_results['test_accuracy'],
+        'test_precision': evaluation_results['test_precision'],
+        'test_recall': evaluation_results['test_recall'],
+        'test_f1': evaluation_results['test_f1'],
+        'total_inference_time': evaluation_results['total_inference_time'],
+        'total_inference_energy': evaluation_results['total_inference_energy'],
+        'num_batches': evaluation_results['num_batches'],
+        'avg_inference_time_per_batch': evaluation_results['avg_inference_time_per_batch'],
+        'avg_inference_energy_per_batch': evaluation_results['avg_inference_energy_per_batch'],
         'total_training_time': total_training_time,
         'total_training_co2': total_training_co2,
-        'total_inference_co2': total_inference_co2,
+        'total_inference_co2': evaluation_results['total_inference_co2'],
     }
 
     # Save the training plot metrics
