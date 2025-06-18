@@ -1,7 +1,7 @@
 import argparse
 import os
 import pathlib
-# import pyRAPL
+import pyRAPL
 
 import torch
 import json
@@ -279,9 +279,9 @@ def main(args):
     total_training_energy = 0
     total_training_co2 = 0
     training_co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True)
-    # py_rapl_training = pyRAPL.Measurement('training')
+    py_rapl_training = pyRAPL.Measurement('training')
     monitor.begin_window("training")
-    # py_rapl_training.begin()
+    py_rapl_training.begin()
     for epoch in range(args.epochs):
         monitor.begin_window("epoch")
         training_co2_tracker.start()
@@ -388,12 +388,12 @@ def main(args):
                 # break
 
     # Calculate the total training energy
-    # py_rapl_training.end()
+    py_rapl_training.end()
     measurement = monitor.end_window("training")
     training_info['total_energy'] = f'{total_training_energy} J'
     print(f"Entire Training Energy: {total_training_energy} J")
     print(f"Entire Training and Validation Energy: {measurement.total_energy} J")
-    # print(f"pyRAPL Training Energy: {py_rapl_training.result}")
+    print(f"pyRAPL Training Energy: {py_rapl_training.result}")
     # Calculate the total training duration
     training_info['training_duration'] = f'{total_training_time} seconds'
     # Calculate the maximum memory allocated during training
