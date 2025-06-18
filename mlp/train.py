@@ -1,6 +1,8 @@
 import argparse
 import os
 import pathlib
+from pyexpat import features
+
 import torch
 import json
 import time
@@ -27,8 +29,7 @@ from early_stopping import EarlyStopping
 torch.manual_seed(42)
 
 # Hyperparameters
-input_size = 28 * 28
-output_size = 10 # The Number of MNIST Dataset Classes
+output_size = 2 # The Number of MNIST Dataset Classes
 
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
@@ -61,6 +62,7 @@ def ucl_dataset_loader(dataset_id, batch_size=64):
 
     X = data_frame.data.features
     y = data_frame.data.targets
+    features_size = len(X.columns)
 
     if isinstance(y, pd.DataFrame):  # Check if target is in DataFrame format
         y = y.iloc[:, 0]
@@ -90,7 +92,7 @@ def ucl_dataset_loader(dataset_id, batch_size=64):
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
     test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
 
-    return train_loader, test_loader
+    return train_loader, test_loader, features_size
 
 
 def generate_metrics_plot(train, val, target_directory, filename, early_stopping_epoch=None):
@@ -131,7 +133,7 @@ def main(args):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
 
-    train_loader, test_loader = ucl_dataset_loader(args.dataset, args.batch_size)
+    train_loader, test_loader, input_size = ucl_dataset_loader(args.dataset, args.batch_size)
 
     # Initialize the model, loss function, and optimizer
     model = Main9000MLP(input_size, output_size).to(device)
@@ -145,7 +147,7 @@ def main(args):
         model = pmethods.erdos_renyi_initiate_model(model, args.sparsity)
 
     criterion = nn.CrossEntropyLoss()
-    optimizer = optim.SGD(model.parameters(), lr=args.learning_rate)
+    optimizer = optim.Adam(model.parameters(), lr=args.learning_rate)
 
     # Directory to save model checkpoints
     checkpoint_dir = args.model_dir
