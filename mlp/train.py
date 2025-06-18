@@ -39,7 +39,7 @@ def parse_args():
     parser.add_argument('-E', '--epochs', type=int, default=10, help='Number of epochs to train the model: Default is 10')
     parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 64')
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
-    parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
+    parser.add_argument('-D', '--dataset', type=int, default='17', help='Dataset ID for UCI ML Repository')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
@@ -51,7 +51,7 @@ def ucl_dataset_loader(dataset_id, batch_size=64):
     """
     Load dataset from a CSV file and return a DataLoader.
     Args:
-        csv_file (str): Path to the CSV file containing the dataset.
+        dataset_id (int): Dataset ID for UCI ML Repository.
         batch_size (int): Batch size for the DataLoader.
     Returns:
         DataLoader: DataLoader for the dataset.
