@@ -54,7 +54,8 @@ def ucl_dataset_loader(dataset_id, batch_size=64):
         dataset_id (int): Dataset ID for UCI ML Repository.
         batch_size (int): Batch size for the DataLoader.
     Returns:
-        DataLoader: DataLoader for the dataset.
+        train_loader (DataLoader): DataLoader for the training set.
+        test_loader (DataLoader): DataLoader for the test set.
     """
     data_frame = ucimlrepo.fetch_ucirepo(id=dataset_id)
 
@@ -72,6 +73,13 @@ def ucl_dataset_loader(dataset_id, batch_size=64):
     # Convert data to PyTorch tensors
     X_tensor = torch.tensor(X_scaled, dtype=torch.float32)
     y_tensor = torch.tensor(y, dtype=torch.long)
+
+    # Handle target variable (M = malignant, B = benign)
+    # Convert 'M' to 1 (malignant), and 'B' to 0 (benign)
+    if y_tensor.max() == 1:  # Target is already numeric (0/1), no need to modify
+        pass
+    else:
+        y_tensor = torch.tensor([1 if label == 'M' else 0 for label in y], dtype=torch.long)
 
     # Split the dataset into train and test sets
     X_train, X_test, y_train, y_test = train_test_split(X_tensor, y_tensor, test_size=0.2, random_state=42)
