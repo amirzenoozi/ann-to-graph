@@ -95,7 +95,7 @@ def erdos_renyi_initiate_model(model, amount):
                 ErdosRenyiPruningMethod.apply(module, name=name, p=amount)
                 # Make sure the `weight` attribute exists after pruning
                 setattr(module, name, module._parameters[name + '_orig'] * module._buffers[name + '_mask'])
-    return module
+    return model
 
 
 def random_pruning_technique(model, amount):
