@@ -127,6 +127,7 @@ def mlp_mask_remover(state_dict) -> dict:
                 pruned_weight = state_dict[key] * state_dict[mask_key]
                 new_key = key.replace('weight_orig', 'weight')
                 new_state_dict[new_key] = pruned_weight
+                dtype = pruned_weight.dtype
 
                 # Accumulate zero and non-zero counts
                 total_zeros += (pruned_weight == 0).sum().item()
@@ -137,7 +138,9 @@ def mlp_mask_remover(state_dict) -> dict:
 
     # Count zeros and non-zeros in a specific layer
     print("======= Layer Weights Summary =======")
-    print(f"Total weights: zeros = {total_zeros}, non-zeros = {total_nonzeros}")
+    print(f"Total zeros: {total_zeros}")
+    print(f"Total non-zeros: {total_nonzeros}")
+    print(f"dtype:{dtype}")
     print("=====================================")
     print("\n")
     return new_state_dict
