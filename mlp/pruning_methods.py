@@ -115,6 +115,9 @@ def remove_pruning(model):
 
 def mlp_mask_remover(state_dict) -> dict:
     new_state_dict = {}
+    total_zeros = 0
+    total_nonzeros = 0
+
     for key in state_dict:
         # If we encounter 'weight_orig', apply the mask
         if 'weight_orig' in key:
@@ -124,13 +127,17 @@ def mlp_mask_remover(state_dict) -> dict:
                 pruned_weight = state_dict[key] * state_dict[mask_key]
                 new_key = key.replace('weight_orig', 'weight')
                 new_state_dict[new_key] = pruned_weight
+
+                # Accumulate zero and non-zero counts
+                total_zeros += (pruned_weight == 0).sum().item()
+                total_nonzeros += (pruned_weight != 0).sum().item()
         # Skip 'weight_mask' keys
         elif 'weight_mask' not in key and 'weight_orig' not in key:
             new_state_dict[key] = state_dict[key]
 
     # Count zeros and non-zeros in a specific layer
-    fc1_weight = new_state_dict['fc1.weight']
-    num_zeros = (fc1_weight == 0).sum().item()
-    num_nonzeros = (fc1_weight != 0).sum().item()
-    print(f"'fc1.weight': zeros = {num_zeros}, non-zeros = {num_nonzeros}")
+    print("======= Layer Weights Summary =======")
+    print(f"Total weights: zeros = {total_zeros}, non-zeros = {total_nonzeros}")
+    print("=====================================")
+    print("\n")
     return new_state_dict
