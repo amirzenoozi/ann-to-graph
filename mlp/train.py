@@ -104,9 +104,9 @@ def uci_dataset_loader(dataset_id, batch_size=64):
     """
     data_frame = ucimlrepo.fetch_ucirepo(id=dataset_id)
     if dataset_id == 17:
-        X, y = handle_breast_cancer_wisconsin_diagnostic(y)
+        X, y = handle_breast_cancer_wisconsin_diagnostic(data_frame)
     if dataset_id == 33:
-        X, y = handle_dermatology_labels(y)
+        X, y = handle_dermatology_labels(data_frame)
     features_size = len(X.columns)
 
     # Handle missing values if any (you can also replace with mean, median, or remove rows/columns)
