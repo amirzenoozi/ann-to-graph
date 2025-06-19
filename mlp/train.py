@@ -30,7 +30,7 @@ torch.manual_seed(42)
 pyRAPL.setup()
 
 # Hyperparameters
-output_size = 2 # The Number of MNIST Dataset Classes
+output_size = 6 # The Number of MNIST Dataset Classes
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 global_path_directory = None
 
