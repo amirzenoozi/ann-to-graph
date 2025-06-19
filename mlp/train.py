@@ -47,8 +47,22 @@ def parse_args():
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-T', '--test_device', type=str, default='cuda', help='Device to evaluate the model on: Default is cuda')
     parser.add_argument('-F', '--set_fraction', type=float, default=0.2, help='The Fraction of weight replacement in the SET method: Default is 0.2')
+    parser.add_argument('-Y', '--dtype', type=str, default='float32', choices=['float32', 'float16'], help='Set model weight dtype at test time (float32 or float16)')
 
     return parser.parse_args()
+
+
+def handle_breast_cancer_wisconsin_diagnostic(y):
+    """
+    Handle the target variable for the Breast Cancer Wisconsin Diagnostic dataset.
+    Args:
+        y (pd.Series): Target variable containing 'M' and 'B'.
+    Returns:
+        pd.Series: Processed target variable with 'M' replaced by 1 and 'B' replaced by 0.
+    """
+    if isinstance(y, pd.DataFrame):  # Check if target is in DataFrame format
+        y = y.iloc[:, 0]
+    return y.replace({'M': 1, 'B': 0})
 
 
 def uci_dataset_loader(dataset_id, batch_size=64):
@@ -67,11 +81,8 @@ def uci_dataset_loader(dataset_id, batch_size=64):
     y = data_frame.data.targets
     features_size = len(X.columns)
 
-    if isinstance(y, pd.DataFrame):  # Check if target is in DataFrame format
-        y = y.iloc[:, 0]
-
-    # Replace 'M' with 1 (malignant) and 'B' with 0 (benign) in the target Series
-    y = y.replace({'M': 1, 'B': 0})
+    if dataset_id == 17:
+        y = handle_breast_cancer_wisconsin_diagnostic(y)
 
     # Handle missing values if any (you can also replace with mean, median, or remove rows/columns)
     # Replace missing values with column mean
@@ -435,7 +446,13 @@ def main(args):
     cleaned_state_dict = pmethods.mlp_mask_remover(cleaned_state_dict)
     # Convert the state_dict to float16 if pruning is applied
     if args.pruning_type != 'none':
-        cleaned_state_dict = pmethods.convert_state_dict_dtype(cleaned_state_dict, dtype=torch.float16)
+        dtype_mapping = {
+            'float32': torch.float32,
+            'float16': torch.float16,
+            'bfloat16': torch.bfloat16,
+            'int8': torch.int8,
+        }
+        cleaned_state_dict = pmethods.convert_state_dict_dtype(cleaned_state_dict, dtype=dtype_mapping[args.dtype])
 
     # Load the cleaned state_dict into the model
     test_model = Main9000MLP(input_size, output_size).to(args.test_device)
