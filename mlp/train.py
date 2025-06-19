@@ -297,7 +297,7 @@ def main(args):
 
         # Calculate current sparsity level based on schedule
         if args.pruning_type == 'manual' or args.pruning_type == 'erdos':
-            model = pmethods.modify_weights_with_set(model, args.fraction)
+            model = pmethods.modify_weights_with_set(model, args.set_fraction)
 
         total_loss = 0
         correct_train = 0
