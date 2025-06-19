@@ -232,7 +232,7 @@ def main(args):
     train_loader, test_loader, input_size = uci_dataset_loader(args.dataset, args.batch_size)
 
     # Initialize the model, loss function, and optimizer
-    model = Main9000MLP(input_size, output_size).to(device)
+    model = Main9000MLP(input_size, output_size, args.random_init).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
