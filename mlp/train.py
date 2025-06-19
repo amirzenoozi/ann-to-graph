@@ -66,6 +66,19 @@ def handle_breast_cancer_wisconsin_diagnostic(y):
     return y.replace({'M': 1, 'B': 0})
 
 
+def handle_dermatology_labels(y):
+    """
+    Convert Dermatology dataset labels from 1-indexed to 0-indexed for PyTorch CrossEntropyLoss compatibility.
+    Args:
+        y (pd.Series): Original labels (1-indexed)
+    Returns:
+        pd.Series: Adjusted labels (0-indexed)
+    """
+    if isinstance(y, pd.DataFrame):
+        y = y.iloc[:, 0]
+    return y.astype(int) - 1
+
+
 def uci_dataset_loader(dataset_id, batch_size=64):
     """
     Load dataset from a CSV file and return a DataLoader.
@@ -79,11 +92,15 @@ def uci_dataset_loader(dataset_id, batch_size=64):
     data_frame = ucimlrepo.fetch_ucirepo(id=dataset_id)
 
     X = data_frame.data.features
-    y = data_frame.data.targets.squeeze()
+    y = data_frame.data.targets
+    if dataset_id == 33:
+        y = data_frame.data.target.squeeze()
     features_size = len(X.columns)
 
     if dataset_id == 17:
         y = handle_breast_cancer_wisconsin_diagnostic(y)
+    if dataset_id == 33:
+        y = handle_dermatology_labels(y)
 
     # Handle missing values if any (you can also replace with mean, median, or remove rows/columns)
     # Replace missing values with column mean
