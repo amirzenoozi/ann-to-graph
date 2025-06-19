@@ -295,9 +295,19 @@ def main(args):
         epoch_start_time = time.time()
         model.train()
 
+        # Print model parameters and their shapes before pruning
+        print("Model parameters and their shapes before pruning:")
+        for name, param in model.named_parameters():
+            print(name, param.shape)
+
         # Calculate current sparsity level based on schedule
         if args.pruning_type == 'manual' or args.pruning_type == 'erdos':
             model = pmethods.modify_weights_with_set(model, args.set_fraction)
+
+        # Print model parameters and their shapes after pruning
+        print("Model parameters and their shapes after pruning:")
+        for name, param in model.named_parameters():
+            print(name, param.shape)
 
         total_loss = 0
         correct_train = 0
