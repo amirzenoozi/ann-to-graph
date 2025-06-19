@@ -40,9 +40,10 @@ class Main9000MLP(nn.Module):
         print("Applying random initialization to all layers")
         for m in self.modules():
             if isinstance(m, nn.Linear):
-                nn.init.normal_(m.weight, mean=0.0, std=1.0)
+                nn.init.normal_(m.weight, mean=0.0, std=10.0 / 3.0)
+                m.weight.data.clamp_(-10.0, 10.0)
                 if m.bias is not None:
-                    nn.init.uniform_(m.bias, a=-1.0, b=1.0)
+                    nn.init.uniform_(m.bias, a=-10.0, b=10.0)
 
     # Forward pass through the model
     def forward(self, x):
