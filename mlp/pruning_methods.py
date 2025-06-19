@@ -117,6 +117,7 @@ def mlp_mask_remover(state_dict) -> dict:
     new_state_dict = {}
     total_zeros = 0
     total_nonzeros = 0
+    dtype = None
 
     for key in state_dict:
         # If we encounter 'weight_orig', apply the mask
@@ -140,7 +141,10 @@ def mlp_mask_remover(state_dict) -> dict:
     print("======= Layer Weights Summary =======")
     print(f"Total zeros: {total_zeros}")
     print(f"Total non-zeros: {total_nonzeros}")
-    print(f"dtype:{dtype}")
+    try:
+        print(f"dtype:{dtype}")
+    except UnboundLocalError as e:
+        print("No dtype found in the state_dict, possibly no weights were pruned.")
     print("=====================================")
     print("\n")
     return new_state_dict
