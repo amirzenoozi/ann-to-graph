@@ -144,3 +144,21 @@ def mlp_mask_remover(state_dict) -> dict:
     print("=====================================")
     print("\n")
     return new_state_dict
+
+
+def convert_state_dict_dtype(state_dict, dtype=torch.float32) -> dict:
+    """
+    Convert the dtype of all tensors in the state_dict to the specified dtype.
+    Args:
+        state_dict: dict, the state dictionary containing model parameters.
+        dtype: torch.dtype, the target dtype to convert the tensors to.
+    Returns:
+        dict: A new state dictionary with tensors converted to the specified dtype.
+    """
+    new_state_dict = {}
+    for key, value in state_dict.items():
+        if torch.is_tensor(value):
+            new_state_dict[key] = value.to(dtype)
+        else:
+            new_state_dict[key] = value  # Leave non-tensor items unchanged
+    return new_state_dict

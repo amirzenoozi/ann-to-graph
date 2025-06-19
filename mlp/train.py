@@ -431,8 +431,15 @@ def main(args):
         print("Loading the last saved model")
         cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'), weights_only=True)
 
+    # Remove pruning masks
+    cleaned_state_dict = pmethods.mlp_mask_remover(cleaned_state_dict)
+    # Convert the state_dict to float16 if pruning is applied
+    if args.pruning_type != 'none':
+        cleaned_state_dict = pmethods.convert_state_dict_dtype(cleaned_state_dict, dtype=torch.float16)
+
+    # Load the cleaned state_dict into the model
     test_model = Main9000MLP(input_size, output_size).to(args.test_device)
-    test_model.load_state_dict(pmethods.mlp_mask_remover(cleaned_state_dict))
+    test_model.load_state_dict(cleaned_state_dict)
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     py_rapl_test = pyRAPL.Measurement('inference')
     evaluation_results = evaluate_model(test_model, test_loader, args.test_device, monitor, input_size, py_rapl_test)
