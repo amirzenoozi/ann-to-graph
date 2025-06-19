@@ -145,8 +145,6 @@ def mlp_mask_remover(state_dict) -> dict:
         print(f"dtype:{dtype}")
     except UnboundLocalError as e:
         print("No dtype found in the state_dict, possibly no weights were pruned.")
-    print("=====================================")
-    print("\n")
     return new_state_dict
 
 
