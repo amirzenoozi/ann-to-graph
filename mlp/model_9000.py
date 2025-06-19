@@ -44,6 +44,7 @@ class Main9000MLP(nn.Module):
                 if m.bias is not None:
                     nn.init.uniform_(m.bias, a=-1.0, b=1.0)
 
+
     # Forward pass through the model
     def forward(self, x):
         x = self.flatten(x)
@@ -68,6 +69,7 @@ class Main9000MLP(nn.Module):
         x = F.softmax(x, dim=1)
 
         return x
+
 
     # Method to compute the FLOPs for the MLP model
     def compute_flops(self, input_size):
