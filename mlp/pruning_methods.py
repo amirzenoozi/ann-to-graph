@@ -128,5 +128,9 @@ def mlp_mask_remover(state_dict) -> dict:
         elif 'weight_mask' not in key and 'weight_orig' not in key:
             new_state_dict[key] = state_dict[key]
 
-    print(new_state_dict.keys(), state_dict.keys())
+    # Count zeros and non-zeros in a specific layer
+    fc1_weight = new_state_dict['fc1.weight']
+    num_zeros = (fc1_weight == 0).sum().item()
+    num_nonzeros = (fc1_weight != 0).sum().item()
+    print(f"'fc1.weight': zeros = {num_zeros}, non-zeros = {num_nonzeros}")
     return new_state_dict
