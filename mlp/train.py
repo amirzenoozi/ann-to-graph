@@ -423,17 +423,16 @@ def main(args):
     if args.pruning_type == 'after':
         try:
             print("Loading the post-pruned model")
-            cleaned_state_dict = torch.load(os.path.join(target_directory, 'post_pruned_model.pth'))
+            cleaned_state_dict = torch.load(os.path.join(target_directory, 'post_pruned_model.pth'), weights_only=True)
         except FileNotFoundError:
             print("Load the 'stopped_at' epoch")
             # cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{training_info["stopped_at"]}.pth'))
     else:
         print("Loading the last saved model")
-        cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'))
+        cleaned_state_dict = torch.load(os.path.join(target_directory, f'model_epoch_{args.epochs}.pth'), weights_only=True)
 
     test_model = Main9000MLP(input_size, output_size).to(args.test_device)
     test_model.load_state_dict(pmethods.mlp_mask_remover(cleaned_state_dict))
-    print()
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     py_rapl_test = pyRAPL.Measurement('inference')
     evaluation_results = evaluate_model(test_model, test_loader, args.test_device, monitor, input_size, py_rapl_test)
@@ -476,11 +475,11 @@ def main(args):
     }
 
     # Save the training plot metrics
-    generate_metrics_plot(train_losses, val_losses, target_directory, 'training_loss_plot.png', training_info['stopped_at'])
-    generate_metrics_plot(train_accuracies, val_accuracies, target_directory, 'training_accuracy_plot.png', training_info['stopped_at'])
-    generate_metrics_plot(train_precisions, val_precisions, target_directory, 'training_precision_plot.png', training_info['stopped_at'])
-    generate_metrics_plot(train_recalls, val_recalls, target_directory, 'training_recall_plot.png', training_info['stopped_at'])
-    generate_metrics_plot(train_f1s, val_f1s, target_directory, 'training_f1_plot.png', training_info['stopped_at'])
+    # generate_metrics_plot(train_losses, val_losses, target_directory, 'training_loss_plot.png', training_info['stopped_at'])
+    # generate_metrics_plot(train_accuracies, val_accuracies, target_directory, 'training_accuracy_plot.png', training_info['stopped_at'])
+    # generate_metrics_plot(train_precisions, val_precisions, target_directory, 'training_precision_plot.png', training_info['stopped_at'])
+    # generate_metrics_plot(train_recalls, val_recalls, target_directory, 'training_recall_plot.png', training_info['stopped_at'])
+    # generate_metrics_plot(train_f1s, val_f1s, target_directory, 'training_f1_plot.png', training_info['stopped_at'])
 
     with open(os.path.join(target_directory, 'model.json'), 'w') as file:
         json.dump(training_info, file, indent=4)
