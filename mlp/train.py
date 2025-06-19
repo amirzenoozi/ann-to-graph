@@ -53,30 +53,43 @@ def parse_args():
     return parser.parse_args()
 
 
-def handle_breast_cancer_wisconsin_diagnostic(y):
+def handle_breast_cancer_wisconsin_diagnostic(data_frame):
     """
     Handle the target variable for the Breast Cancer Wisconsin Diagnostic dataset.
     Args:
-        y (pd.Series): Target variable containing 'M' and 'B'.
+        data_frame (pandas.DataFrame): Dataframe containing the target variable
     Returns:
-        pd.Series: Processed target variable with 'M' replaced by 1 and 'B' replaced by 0.
+        x: pd.DataFrame: Features of the dataset.
+        y: pd.Series: Targets of the dataset, converted to binary values (M=1, B=0).
     """
+    x = data_frame.data.features
+    y = data_frame.data.targets
+
     if isinstance(y, pd.DataFrame):  # Check if target is in DataFrame format
         y = y.iloc[:, 0]
-    return y.replace({'M': 1, 'B': 0})
+
+    y = y.replace({'M': 1, 'B': 0})
+
+    return x, y
 
 
-def handle_dermatology_labels(y):
+def handle_dermatology_labels(data_frame):
     """
     Convert Dermatology dataset labels from 1-indexed to 0-indexed for PyTorch CrossEntropyLoss compatibility.
     Args:
-        y (pd.Series): Original labels (1-indexed)
+        data_frame (pd.DataFrame): Dermatology dataset.
     Returns:
-        pd.Series: Adjusted labels (0-indexed)
+        x: pd.DataFrame: Features of the dataset.
+        y: pd.Series: Targets of the dataset, converted to 0-indexed integers.
     """
+    x = data_frame.data.features
+    y = data_frame.data.targets.squeeze()
+
     if isinstance(y, pd.DataFrame):
         y = y.iloc[:, 0]
-    return y.astype(int) - 1
+    y = y.astype(int) - 1
+
+    return x, y
 
 
 def uci_dataset_loader(dataset_id, batch_size=64):
@@ -90,17 +103,11 @@ def uci_dataset_loader(dataset_id, batch_size=64):
         test_loader (DataLoader): DataLoader for the test set.
     """
     data_frame = ucimlrepo.fetch_ucirepo(id=dataset_id)
-
-    X = data_frame.data.features
-    y = data_frame.data.targets
-    if dataset_id == 33:
-        y = data_frame.data.targets.squeeze()
-    features_size = len(X.columns)
-
     if dataset_id == 17:
-        y = handle_breast_cancer_wisconsin_diagnostic(y)
+        X, y = handle_breast_cancer_wisconsin_diagnostic(y)
     if dataset_id == 33:
-        y = handle_dermatology_labels(y)
+        X, y = handle_dermatology_labels(y)
+    features_size = len(X.columns)
 
     # Handle missing values if any (you can also replace with mean, median, or remove rows/columns)
     # Replace missing values with column mean
