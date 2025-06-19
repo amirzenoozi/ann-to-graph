@@ -4,7 +4,7 @@ import torch.nn.functional as F
 
 
 class Main9000MLP(nn.Module):
-    def __init__(self, input_size, num_classes):
+    def __init__(self, input_size, num_classes, use_random_init=False):
         super(Main9000MLP, self).__init__()
 
         self.flatten = nn.Flatten()
@@ -27,9 +27,24 @@ class Main9000MLP(nn.Module):
         # Output layer
         self.fc4 = nn.Linear(4000, num_classes)
 
+        # Apply completely random initialization
+        if use_random_init:
+            self.apply(self.random_init_weights)
+
         # Compute the FLOPs when the model is initialized
         self.flops = self.compute_flops(input_size)
 
+
+    # Random initialization of weights and biases with Normal and Uniform distributions
+    def random_init_weights(self, m):
+        if isinstance(m, nn.Linear):
+            # Completely random weights
+            nn.init.normal_(m.weight, mean=0.0, std=1.0)
+            if m.bias is not None:
+                # Completely random bias
+                nn.init.uniform_(m.bias, a=-1.0, b=1.0)
+
+    # Forward pass through the model
     def forward(self, x):
         x = self.flatten(x)
 
@@ -54,6 +69,7 @@ class Main9000MLP(nn.Module):
 
         return x
 
+    # Method to compute the FLOPs for the MLP model
     def compute_flops(self, input_size):
         """
         Compute the FLOPs for the MLP model dynamically by iterating through each layer.
@@ -63,7 +79,8 @@ class Main9000MLP(nn.Module):
         prev_size = input_size
 
         # First hidden layer
-        total_flops += 2 * prev_size * self.fc1.out_features  # 2 * input * output for each element (multiplication + addition)
+        # Formula: 2 * input * output for each element (multiplication + addition)
+        total_flops += 2 * prev_size * self.fc1.out_features
         prev_size = self.fc1.out_features
 
         # Second hidden layer
