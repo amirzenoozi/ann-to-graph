@@ -29,20 +29,20 @@ class Main9000MLP(nn.Module):
 
         # Apply completely random initialization
         if use_random_init:
-            self.apply(self.random_init_weights)
+            self.random_init_weights()
 
         # Compute the FLOPs when the model is initialized
         self.flops = self.compute_flops(input_size)
 
 
     # Random initialization of weights and biases with Normal and Uniform distributions
-    def random_init_weights(self, m):
-        if isinstance(m, nn.Linear):
-            # Completely random weights
-            nn.init.normal_(m.weight, mean=0.0, std=1.0)
-            if m.bias is not None:
-                # Completely random bias
-                nn.init.uniform_(m.bias, a=-1.0, b=1.0)
+    def random_init_weights(self):
+        print("Applying random initialization to all layers")
+        for m in self.modules():
+            if isinstance(m, nn.Linear):
+                nn.init.normal_(m.weight, mean=0.0, std=1.0)
+                if m.bias is not None:
+                    nn.init.uniform_(m.bias, a=-1.0, b=1.0)
 
     # Forward pass through the model
     def forward(self, x):
