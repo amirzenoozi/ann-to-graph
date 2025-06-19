@@ -94,7 +94,7 @@ def uci_dataset_loader(dataset_id, batch_size=64):
     X = data_frame.data.features
     y = data_frame.data.targets
     if dataset_id == 33:
-        y = data_frame.data.target.squeeze()
+        y = data_frame.data.targets.squeeze()
     features_size = len(X.columns)
 
     if dataset_id == 17:
