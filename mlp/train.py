@@ -79,7 +79,7 @@ def uci_dataset_loader(dataset_id, batch_size=64):
     data_frame = ucimlrepo.fetch_ucirepo(id=dataset_id)
 
     X = data_frame.data.features
-    y = data_frame.data.targets
+    y = data_frame.data.targets.squeeze()
     features_size = len(X.columns)
 
     if dataset_id == 17:
