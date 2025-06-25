@@ -6,6 +6,8 @@ import time
 import json
 import ucimlrepo
 import platform
+import psutil
+import threading
 
 import train as dataset_utils
 import torch.nn as nn
@@ -47,6 +49,47 @@ def parse_args():
     parser.add_argument('-D', '--dataset', type=int, default='17', help='Dataset ID for UCI ML Repository')
 
     return parser.parse_args()
+
+
+def estimate_power_usage_during(func, *args, duration_sec=None, voltage=5.1, **kwargs):
+    """
+    Estimates energy used during the execution of a function.
+    """
+    cpu_percentages = []
+    start_time = time.time()
+
+    def monitor():
+        while not stop_flag[0]:
+            cpu_percentages.append(psutil.cpu_percent(interval=1))
+
+    stop_flag = [False]
+    monitor_thread = threading.Thread(target=monitor)
+    monitor_thread.start()
+
+    func(*args, **kwargs)  # Run your inference here
+
+    stop_flag[0] = True
+    monitor_thread.join()
+
+    end_time = time.time()
+    duration = duration_sec if duration_sec else end_time - start_time
+    avg_cpu = sum(cpu_percentages) / len(cpu_percentages) if cpu_percentages else 0
+
+    est_current = 0.4 + (avg_cpu / 100.0) * 1.5
+    power_watts = est_current * voltage
+    energy_joules = power_watts * duration
+
+    print(f"\n--- Power Usage Report ---")
+    print(f"Average CPU usage: {avg_cpu:.2f}%")
+    print(f"Estimated power: {power_watts:.2f} W")
+    print(f"Estimated energy used: {energy_joules:.2f} J\n")
+
+    return {
+        "avg_cpu": avg_cpu,
+        "power_watts": power_watts,
+        "energy_joules": energy_joules,
+        "duration_sec": duration
+    }
 
 
 def get_unique_filename(base_name, ext):
@@ -179,4 +222,4 @@ def main(args):
 if __name__ == '__main__':
     # Call the main function
     args = parse_args()
-    main(args)
+    estimate_power_usage_during(main, args)
