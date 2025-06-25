@@ -23,7 +23,8 @@ output_size = 6  # Number of classes in the dataset (e.g., 10 for MNIST)
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 has_pyrapl = False
 
-if platform.machine() != 'x86_64':
+arch = platform.machine().lower()
+if 'arm' in arch or 'aarch64' in arch:
     print('Skipping pyRAPL setup for non-x86_64 architecture')
     has_pyrapl = False
 else:
