@@ -1,7 +1,7 @@
 import argparse
 import os
 import pathlib
-import pyRAPL
+import platform
 
 import torch
 import json
@@ -27,11 +27,24 @@ from early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
 torch.manual_seed(42)
-pyRAPL.setup()
 
 # Hyperparameters
 output_size = 6  # Number of classes in the dataset (e.g., 10 for MNIST)
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+has_pyrapl = False
+
+arch = platform.machine().lower()
+if 'arm' in arch or 'aarch64' in arch:
+    print('Skipping pyRAPL setup for non-x86_64 architecture')
+    has_pyrapl = False
+else:
+    try:
+        import pyRAPL
+        pyRAPL.setup()
+        has_pyrapl = True
+    except Exception as e:
+        print(f"pyRAPL failed to initialize: {e}")
+        has_pyrapl = False
 
 
 def parse_args():
@@ -197,13 +210,15 @@ def evaluate_model(model, test_loader, device, monitor, input_size, measurement)
             inputs = inputs.view(-1, input_size)
 
             monitor.begin_window("inference")
-            measurement.begin()
+            if has_pyrapl:
+                measurement.begin()
             test_co2_tracker.start()
             start_time = time.time()
             outputs = model(inputs)
             end_time = time.time()
             total_inference_co2 += test_co2_tracker.stop()
-            measurement.end()
+            if has_pyrapl:
+                measurement.end()
             inference_measurement = monitor.end_window("inference")
 
             batch_inference_time = end_time - start_time
@@ -243,7 +258,7 @@ def evaluate_model(model, test_loader, device, monitor, input_size, measurement)
         'avg_inference_energy_per_batch': avg_inference_energy_per_batch,
         'flops_per_second': flops_per_second,
         'total_inference_co2': total_inference_co2,
-        'pyrapl_energy': measurement.result,
+        'pyrapl_energy': measurement.result if has_pyrapl else None,
     }
 
 
@@ -320,9 +335,10 @@ def main(args):
     total_training_energy = 0
     total_training_co2 = 0
     training_co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True)
-    py_rapl_training = pyRAPL.Measurement('training')
     monitor.begin_window("training")
-    py_rapl_training.begin()
+    if has_pyrapl:
+        py_rapl_training = pyRAPL.Measurement('training')
+        py_rapl_training.begin()
     for epoch in range(args.epochs):
         monitor.begin_window("epoch")
         training_co2_tracker.start()
@@ -429,14 +445,16 @@ def main(args):
                 # break
 
     # Calculate the total training energy
-    py_rapl_training.end()
+    if has_pyrapl:
+        py_rapl_training.end()
     measurement = monitor.end_window("training")
     training_info['total_energy'] = f'{total_training_energy} J'
     print(f"Entire Training Energy: {total_training_energy} J")
     print(f"Entire Training and Validation Energy: {measurement.total_energy} J")
     # pkg parameters: list of the CPU energy consumption -expressed in micro Joules- (one value for each socket) if None, no CPU energy consumption was recorded
     # dram parameters: list of the RAM energy consumption -expressed in seconds- (one value for each socket) if None, no RAM energy consumption was recorded
-    print(f"pyRAPL Training Energy: {py_rapl_training.result}")
+    if has_pyrapl:
+        print(f"pyRAPL Training Energy: {py_rapl_training.result if has_pyrapl else 'N/A'} J")
     # Calculate the total training duration
     training_info['training_duration'] = f'{total_training_time} seconds'
     # Calculate the maximum memory allocated during training
@@ -482,7 +500,7 @@ def main(args):
     test_model = Main9000MLP(input_size, output_size).to(args.test_device)
     test_model.load_state_dict(cleaned_state_dict)
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
-    py_rapl_test = pyRAPL.Measurement('inference')
+    py_rapl_test = pyRAPL.Measurement('inference') if has_pyrapl else None
     evaluation_results = evaluate_model(test_model, test_loader, args.test_device, monitor, input_size, py_rapl_test)
 
     print('=====================================')
