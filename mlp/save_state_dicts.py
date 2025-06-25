@@ -1,0 +1,52 @@
+import os
+import pathlib
+import argparse
+import torch
+import pruning_methods as pmethods
+from tqdm import tqdm
+
+
+def parse_args():
+    desc = "Clean and convert .pth model files"
+    parser = argparse.ArgumentParser(description=desc)
+    parser.add_argument('-M', '--model_path', type=pathlib.Path, default='./model_checkpoints', required=True, help="Directory containing .pth model files")
+    parser.add_argument('-Y', '--dtype', type=str, default='float32', choices=['float32', 'float16', 'bfloat16', 'int8'], help='Set model weight dtype at test time (float32 or float16)')
+
+    return parser.parse_args()
+
+
+def process_models(model_dir, dtype):
+    model_dir = pathlib.Path(model_dir)
+    cleaned_dir = os.path.join(model_dir, "cleaned")
+    cleaned_dir.mkdir(exist_ok=True)
+
+    model_files = list(model_dir.glob("*.pth"))
+    for model_file in tqdm(model_files, desc="Processing models"):
+        print(f"\nProcessing: {model_file.name}")
+        state_dict = torch.load(model_file, map_location='cpu')
+        cleaned_state = pmethods.mlp_mask_remover(state_dict)
+        converted_state = pmethods.convert_state_dict_dtype(cleaned_state, dtype=dtype)
+
+        save_path = os.path.join(cleaned_dir, model_file.name)
+        torch.save(converted_state, save_path)
+        print(f"Saved cleaned model to: {save_path}\n")
+
+
+def main():
+    args = parse_args()
+    dtype_mapping = {
+        'float32': torch.float32,
+        'float16': torch.float16,
+        'bfloat16': torch.bfloat16,
+        'int8': torch.int8,
+    }
+
+    dtype = dtype_mapping.get(args.dtype.lower())
+    if dtype is None:
+        raise ValueError("Unsupported dtype. Choose from: float32, float16, int8")
+
+    process_models(args.model_path, dtype)
+
+
+if __name__ == '__main__':
+    main()
