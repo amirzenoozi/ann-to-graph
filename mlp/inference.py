@@ -72,13 +72,13 @@ def main(args):
     train_loader, test_loader, input_size = dataset_utils.uci_dataset_loader(args.dataset, args.batch_size)
 
     # Initialize the model, loss function, and optimizer
-    monitor = ZeusMonitor(gpu_indices=[0])
     model = Main9000MLP(input_size, output_size).to(device)
     cleaned_state_dict = pmethods.mlp_mask_remover(args.model_path)
     cleaned_state_dict = pmethods.convert_state_dict_dtype(cleaned_state_dict, dtype=dtype_mapping[args.dtype])
     model.load_state_dict(cleaned_state_dict)
     if has_pyrapl:
         py_rapl_test = pyRAPL.Measurement('test_cpu')
+        monitor = ZeusMonitor(gpu_indices=[0])
 
     model.eval()
     correct_test = 0
@@ -97,8 +97,8 @@ def main(args):
             inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(-1, input_size)
 
-            monitor.begin_window("inference")
             if has_pyrapl:
+                monitor.begin_window("inference")
                 py_rapl_test.begin()
             test_co2_tracker.start()
             start_time = time.time()
@@ -107,12 +107,13 @@ def main(args):
             total_inference_co2 += test_co2_tracker.stop()
             if has_pyrapl:
                 py_rapl_test.end()
-            inference_measurement = monitor.end_window("inference")
+                inference_measurement = monitor.end_window("inference")
 
             batch_inference_time = end_time - start_time
             total_inference_time += batch_inference_time
-            total_inference_energy += inference_measurement.total_energy
             num_batches += 1
+            if has_pyrapl:
+                total_inference_energy += inference_measurement.total_energy
 
             _, predicted = torch.max(outputs.data, 1)
             total_test += labels.size(0)
@@ -124,7 +125,8 @@ def main(args):
 
     # Calculate average inference time per batch
     avg_inference_time_per_batch = total_inference_time / num_batches
-    avg_inference_energy_per_batch = total_inference_energy / num_batches
+    if has_pyrapl:
+        avg_inference_energy_per_batch = total_inference_energy / num_batches
 
     test_accuracy = 100 * correct_test / total_test
     flops_per_second = model.flops * len(test_loader) / total_inference_time
@@ -141,12 +143,12 @@ def main(args):
         "test_recall": test_recall,
         "test_f1": test_f1,
         "total_inference_time": total_inference_time,
-        "total_inference_energy": total_inference_energy,
+        "total_inference_energy": total_inference_energy if has_pyrapl else 'N/A',
         "num_batches": num_batches,
         "avg_inference_time_per_batch": avg_inference_time_per_batch,
-        "avg_inference_energy_per_batch": avg_inference_energy_per_batch,
+        "avg_inference_energy_per_batch": avg_inference_energy_per_batch if has_pyrapl else 'N/A',
         "total_inference_co2": total_inference_co2,
-        "pyRAPL_inference_energy": str(py_rapl_test.result) if has_pyrapl else None,
+        "pyRAPL_inference_energy": str(py_rapl_test.result) if has_pyrapl else 'N/A',
         "flops_per_second": flops_per_second,
     }
 
@@ -161,13 +163,14 @@ def main(args):
     print(f'Test Recall: {test_recall:.4f}')
     print(f'Test F1 Score: {test_f1:.4f}')
     print(f'Total Inference Time: {total_inference_time:.6f} seconds')
-    print(f'Total Inference Energy: {total_inference_energy:.6f} J')
     print(f'Total Number of Batches: {num_batches}')
     print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
-    print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
     print(f'Total Inference CO2 Emissions: {total_inference_co2}')
-    print(f'pyRAPL Inference Energy: {py_rapl_test.result if has_pyrapl else None}')
     print(f'FLOPs per second: {flops_per_second} FLOPs/s')
+    if has_pyrapl:
+        print(f'Total Inference Energy: {total_inference_energy:.6f} J')
+        print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
+        print(f'pyRAPL Inference Energy: {py_rapl_test.result}')
     print('=====================================')
 
 

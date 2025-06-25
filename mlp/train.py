@@ -209,8 +209,8 @@ def evaluate_model(model, test_loader, device, monitor, input_size, measurement)
             inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(-1, input_size)
 
-            monitor.begin_window("inference")
             if has_pyrapl:
+                monitor.begin_window("inference")
                 measurement.begin()
             test_co2_tracker.start()
             start_time = time.time()
@@ -219,12 +219,13 @@ def evaluate_model(model, test_loader, device, monitor, input_size, measurement)
             total_inference_co2 += test_co2_tracker.stop()
             if has_pyrapl:
                 measurement.end()
-            inference_measurement = monitor.end_window("inference")
+                inference_measurement = monitor.end_window("inference")
 
             batch_inference_time = end_time - start_time
             total_inference_time += batch_inference_time
-            total_inference_energy += inference_measurement.total_energy
             num_batches += 1
+            if has_pyrapl:
+                total_inference_energy += inference_measurement.total_energy
 
             _, predicted = torch.max(outputs.data, 1)
             total_test += labels.size(0)
@@ -236,7 +237,8 @@ def evaluate_model(model, test_loader, device, monitor, input_size, measurement)
 
     # Calculate average inference time per batch
     avg_inference_time_per_batch = total_inference_time / num_batches
-    avg_inference_energy_per_batch = total_inference_energy / num_batches
+    if has_pyrapl:
+        avg_inference_energy_per_batch = total_inference_energy / num_batches
 
     test_accuracy = 100 * correct_test / total_test
     flops_per_second = model.flops * len(test_loader) / total_inference_time
@@ -252,13 +254,13 @@ def evaluate_model(model, test_loader, device, monitor, input_size, measurement)
         'test_recall': test_recall,
         'test_f1': test_f1,
         'total_inference_time': total_inference_time,
-        'total_inference_energy': total_inference_energy,
+        'total_inference_energy': total_inference_energy if has_pyrapl else 'N/A',
         'num_batches': num_batches,
         'avg_inference_time_per_batch': avg_inference_time_per_batch,
-        'avg_inference_energy_per_batch': avg_inference_energy_per_batch,
+        'avg_inference_energy_per_batch': avg_inference_energy_per_batch if has_pyrapl else 'N/A',
         'flops_per_second': flops_per_second,
         'total_inference_co2': total_inference_co2,
-        'pyrapl_energy': measurement.result if has_pyrapl else None,
+        'pyrapl_energy': measurement.result if has_pyrapl else 'N/A',
     }
 
 
@@ -271,7 +273,8 @@ def main(args):
 
     # Initialize the model, loss function, and optimizer
     model = Main9000MLP(input_size, output_size, args.random_init).to(device)
-    monitor = ZeusMonitor(gpu_indices=[0])
+    if has_pyrapl:
+        monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
         model = pmethods.l1_pruning_technique(model, args.sparsity)
@@ -335,12 +338,13 @@ def main(args):
     total_training_energy = 0
     total_training_co2 = 0
     training_co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True)
-    monitor.begin_window("training")
     if has_pyrapl:
+        monitor.begin_window("training")
         py_rapl_training = pyRAPL.Measurement('training')
         py_rapl_training.begin()
     for epoch in range(args.epochs):
-        monitor.begin_window("epoch")
+        if has_pyrapl:
+            monitor.begin_window("epoch")
         training_co2_tracker.start()
         torch.cuda.reset_peak_memory_stats()
         epoch_start_time = time.time()
@@ -380,8 +384,9 @@ def main(args):
         total_training_co2 += training_co2_tracker.stop()
 
         # End energy for the current epoch
-        measurement = monitor.end_window("epoch")
-        total_training_energy += measurement.total_energy
+        if has_pyrapl:
+            measurement = monitor.end_window("epoch")
+            total_training_energy += measurement.total_energy
 
         avg_train_loss = total_loss / len(train_loader)
         train_losses.append(avg_train_loss)
@@ -447,14 +452,15 @@ def main(args):
     # Calculate the total training energy
     if has_pyrapl:
         py_rapl_training.end()
-    measurement = monitor.end_window("training")
-    training_info['total_energy'] = f'{total_training_energy} J'
-    print(f"Entire Training Energy: {total_training_energy} J")
-    print(f"Entire Training and Validation Energy: {measurement.total_energy} J")
-    # pkg parameters: list of the CPU energy consumption -expressed in micro Joules- (one value for each socket) if None, no CPU energy consumption was recorded
-    # dram parameters: list of the RAM energy consumption -expressed in seconds- (one value for each socket) if None, no RAM energy consumption was recorded
+        measurement = monitor.end_window("training")
+    training_info['total_energy'] = f'{total_training_energy} J' if has_pyrapl else 'N/A'
     if has_pyrapl:
+        print(f"Entire Training Energy: {total_training_energy} J")
+        print(f"Entire Training and Validation Energy: {measurement.total_energy} J")
+        # pkg parameters: list of the CPU energy consumption -expressed in micro Joules- (one value for each socket) if None, no CPU energy consumption was recorded
+        # dram parameters: list of the RAM energy consumption -expressed in seconds- (one value for each socket) if None, no RAM energy consumption was recorded
         print(f"pyRAPL Training Energy: {py_rapl_training.result if has_pyrapl else 'N/A'} J")
+
     # Calculate the total training duration
     training_info['training_duration'] = f'{total_training_time} seconds'
     # Calculate the maximum memory allocated during training
@@ -500,8 +506,11 @@ def main(args):
     test_model = Main9000MLP(input_size, output_size).to(args.test_device)
     test_model.load_state_dict(cleaned_state_dict)
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
-    py_rapl_test = pyRAPL.Measurement('inference') if has_pyrapl else None
-    evaluation_results = evaluate_model(test_model, test_loader, args.test_device, monitor, input_size, py_rapl_test)
+    if has_pyrapl:
+        py_rapl_test = pyRAPL.Measurement('inference')
+        evaluation_results = evaluate_model(test_model, test_loader, args.test_device, monitor, input_size, py_rapl_test)
+    else:
+        evaluation_results = evaluate_model(test_model, test_loader, args.test_device, None, input_size, None)
 
     print('=====================================')
     print('Test Results:')
