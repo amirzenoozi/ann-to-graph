@@ -5,7 +5,7 @@ import os
 import time
 import json
 import ucimlrepo
-import pyRAPL
+import platform
 
 import train as dataset_utils
 import torch.nn as nn
@@ -21,7 +21,19 @@ from model_9000 import Main9000MLP
 
 output_size = 6  # Number of classes in the dataset (e.g., 10 for MNIST)
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
-pyRAPL.setup()
+has_pyrapl = False
+
+if platform.machine() != 'x86_64':
+    print('Skipping pyRAPL setup for non-x86_64 architecture')
+    has_pyrapl = False
+else:
+    try:
+        import pyRAPL
+        pyRAPL.setup()
+        has_pyrapl = True
+    except Exception as e:
+        print(f"pyRAPL failed to initialize: {e}")
+        has_pyrapl = False
 
 
 def parse_args():
@@ -64,7 +76,8 @@ def main(args):
     cleaned_state_dict = pmethods.mlp_mask_remover(args.model_path)
     cleaned_state_dict = pmethods.convert_state_dict_dtype(cleaned_state_dict, dtype=dtype_mapping[args.dtype])
     model.load_state_dict(cleaned_state_dict)
-    py_rapl_test = pyRAPL.Measurement('test_cpu')
+    if has_pyrapl:
+        py_rapl_test = pyRAPL.Measurement('test_cpu')
 
     model.eval()
     correct_test = 0
@@ -84,13 +97,15 @@ def main(args):
             inputs = inputs.view(-1, input_size)
 
             monitor.begin_window("inference")
-            py_rapl_test.begin()
+            if has_pyrapl:
+                py_rapl_test.begin()
             test_co2_tracker.start()
             start_time = time.time()
             outputs = model(inputs)
             end_time = time.time()
             total_inference_co2 += test_co2_tracker.stop()
-            py_rapl_test.end()
+            if has_pyrapl:
+                py_rapl_test.end()
             inference_measurement = monitor.end_window("inference")
 
             batch_inference_time = end_time - start_time
@@ -130,7 +145,7 @@ def main(args):
         "avg_inference_time_per_batch": avg_inference_time_per_batch,
         "avg_inference_energy_per_batch": avg_inference_energy_per_batch,
         "total_inference_co2": total_inference_co2,
-        "pyRAPL_inference_energy": str(py_rapl_test.result),
+        "pyRAPL_inference_energy": str(py_rapl_test.result) if has_pyrapl else None,
         "flops_per_second": flops_per_second,
     }
 
@@ -150,7 +165,7 @@ def main(args):
     print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
     print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
     print(f'Total Inference CO2 Emissions: {total_inference_co2}')
-    print(f'pyRAPL Inference Energy: {py_rapl_test.result}')
+    print(f'pyRAPL Inference Energy: {py_rapl_test.result if has_pyrapl else None}')
     print(f'FLOPs per second: {flops_per_second} FLOPs/s')
     print('=====================================')
 
