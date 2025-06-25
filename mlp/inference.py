@@ -73,7 +73,7 @@ def main(args):
 
     # Initialize the model, loss function, and optimizer
     model = Main9000MLP(input_size, output_size).to(device)
-    state_dict = torch.load(args.model_path)
+    state_dict = torch.load(args.model_path, map_location=device)
     cleaned_state_dict = pmethods.mlp_mask_remover(state_dict)
     cleaned_state_dict = pmethods.convert_state_dict_dtype(cleaned_state_dict, dtype=dtype_mapping[args.dtype])
     model.load_state_dict(cleaned_state_dict)
