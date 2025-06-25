@@ -1,145 +1,162 @@
-# import argparse
-# import pathlib
-# import torch
-# import os
-# import time
-#
-# import torch.nn as nn
-# import torch.nn.utils.prune as tprune
-#
-# from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
-# from torch.utils.data import DataLoader, random_split
-# from torchvision import datasets, transforms
-# from zeus.monitor import ZeusMonitor
-# from model_9000 import SetMLP
-#
-# input_size = 28 * 28
-# hidden_size = 16
-# output_size = 10
-# batch_size = 4
-#
-# os.environ["CUDA_VISIBLE_DEVICES"] = "0"
-#
-#
-# def parse_args():
-#     desc = "PyTorch Model Inference"
-#     parser = argparse.ArgumentParser(description=desc)
-#     parser.add_argument('-M', '--model_path', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
-#
-#     return parser.parse_args()
-#
-#
-# def remove_pruning(model):
-#     for name, module in model.named_modules():
-#         if isinstance(module, nn.Linear):
-#             if hasattr(module, 'weight_mask'):
-#                 print(f"Removing pruning from {name}")
-#                 tprune.remove(module, 'weight')
-#
-#
-# def clean_state_dict(state_dict):
-#     new_state_dict = {}
-#     for key in state_dict:
-#         # If we encounter 'weight_orig', apply the mask
-#         if 'weight_orig' in key:
-#             mask_key = key.replace('weight_orig', 'weight_mask')
-#             if mask_key in state_dict:
-#                 # Apply the mask to the original weights
-#                 pruned_weight = state_dict[key] * state_dict[mask_key]
-#                 new_key = key.replace('weight_orig', 'weight')
-#                 new_state_dict[new_key] = pruned_weight
-#         # Skip 'weight_mask' keys
-#         elif 'weight_mask' not in key:
-#             new_state_dict[key] = state_dict[key]
-#     return new_state_dict
-#
-#
-# def main(args):
-#     # Check if GPU is available
-#     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-#     print(f'Using device: {device}')
-#
-#     # Load MNIST dataset
-#     transform = transforms.Compose([transforms.Grayscale(), transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))])
-#     dataset = datasets.MNIST(root='./dataset', train=True, download=False, transform=transform)
-#     monitor = ZeusMonitor(gpu_indices=[0])
-#
-#     # Split dataset into training and validation sets
-#     train_size = int(0.8 * len(dataset))
-#     val_size = int((len(dataset) - train_size) / 2)
-#     test_size = len(dataset) - train_size - val_size
-#     train_dataset, val_dataset, test_dataset = random_split(dataset, [train_size, val_size, test_size])
-#
-#     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=2)
-#     val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=2)
-#     test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=2)
-#
-#     # Initialize the model, loss function, and optimizer
-#     model = SetMLP(input_size, output_size).to(device)
-#     state_dict = torch.load(args.model_path)
-#     model.load_state_dict(clean_state_dict(state_dict))
-#
-#     model.eval()
-#     correct_test = 0
-#     total_test = 0
-#     all_labels_test = []
-#     all_predictions_test = []
-#
-#     total_inference_time = 0
-#     total_inference_energy = 0
-#     num_batches = 0
-#
-#     with torch.no_grad():  # No need to calculate gradients during testing
-#         for inputs, labels in test_loader:
-#             inputs, labels = inputs.to(device), labels.to(device)
-#             inputs = inputs.view(-1, input_size)
-#
-#             monitor.begin_window("inference")
-#             start_time = time.time()
-#             outputs = model(inputs)
-#             end_time = time.time()
-#             inference_measurement = monitor.end_window("inference")
-#
-#             batch_inference_time = end_time - start_time
-#             total_inference_time += batch_inference_time
-#             total_inference_energy += inference_measurement.total_energy
-#             num_batches += 1
-#
-#             _, predicted = torch.max(outputs.data, 1)
-#             total_test += labels.size(0)
-#             correct_test += (predicted == labels).sum().item()
-#
-#             # Store labels and predictions for metrics calculation
-#             all_labels_test.extend(labels.cpu().numpy())
-#             all_predictions_test.extend(predicted.cpu().numpy())
-#
-#     # Calculate average inference time per batch
-#     avg_inference_time_per_batch = total_inference_time / num_batches
-#     avg_inference_energy_per_batch = total_inference_energy / num_batches
-#
-#     test_accuracy = 100 * correct_test / total_test
-#
-#     # Calculate additional metrics for test data
-#     test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
-#     test_recall = recall_score(all_labels_test, all_predictions_test, average='macro')
-#     test_f1 = f1_score(all_labels_test, all_predictions_test, average='macro')
-#
-#     print('=====================================')
-#     print('Test Results:')
-#     print(f'Test Accuracy: {test_accuracy:.2f}%')
-#     print(f'Test Precision: {test_precision:.4f}')
-#     print(f'Test Recall: {test_recall:.4f}')
-#     print(f'Test F1 Score: {test_f1:.4f}')
-#     print(f'Total Inference Time: {total_inference_time:.6f} seconds')
-#     print(f'Total Inference Energy: {total_inference_energy:.6f} J')
-#     print(f'Total Number of Batches: {num_batches}')
-#     print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
-#     print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
-#     print('=====================================')
-#
-#
-#
-# if __name__ == '__main__':
-#     # Call the main function
-#     args = parse_args()
-#     main(args)
+import argparse
+import pathlib
+import torch
+import os
+import time
+import json
+import ucimlrepo
+import pyRAPL
+
+import train as dataset_utils
+import torch.nn as nn
+import torch.nn.utils.prune as tprune
+import pruning_methods as pmethods
+
+from codecarbon import EmissionsTracker
+from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
+from torch.utils.data import DataLoader, random_split
+from torchvision import datasets, transforms
+from zeus.monitor import ZeusMonitor
+from model_9000 import Main9000MLP
+
+output_size = 6  # Number of classes in the dataset (e.g., 10 for MNIST)
+os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+pyRAPL.setup()
+
+
+def parse_args():
+    desc = "PyTorch Model Inference"
+    parser = argparse.ArgumentParser(description=desc)
+    parser.add_argument('-M', '--model_path', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
+    parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 64')
+    parser.add_argument('-Y', '--dtype', type=str, default='float32', choices=['float32', 'float16', 'bfloat16', 'int8'], help='Set model weight dtype at test time (float32 or float16)')
+    parser.add_argument('-T', '--test_device', type=str, default='cpu', help='Device to evaluate the model on: Default is cpu')
+    parser.add_argument('-D', '--dataset', type=int, default='17', help='Dataset ID for UCI ML Repository')
+
+    return parser.parse_args()
+
+
+def get_unique_filename(base_name, ext):
+    i = 1
+    filename = f"{base_name}_{i}.{ext}"
+    while os.path.exists(filename):
+        i += 1
+        filename = f"{base_name}_{i}.{ext}"
+    return filename
+
+
+def main(args):
+    # Check if GPU is available
+    device = args.test_device
+    dtype_mapping = {
+        'float32': torch.float32,
+        'float16': torch.float16,
+        'bfloat16': torch.bfloat16,
+        'int8': torch.int8,
+    }
+    print(f'Using device: {device}')
+
+    train_loader, test_loader, input_size = dataset_utils.uci_dataset_loader(args.dataset, args.batch_size)
+
+    # Initialize the model, loss function, and optimizer
+    monitor = ZeusMonitor(gpu_indices=[0])
+    model = Main9000MLP(input_size, output_size).to(device)
+    cleaned_state_dict = pmethods.mlp_mask_remover(args.model_path)
+    cleaned_state_dict = pmethods.convert_state_dict_dtype(cleaned_state_dict, dtype=dtype_mapping[args.dtype])
+    model.load_state_dict(cleaned_state_dict)
+    py_rapl_test = pyRAPL.Measurement('test_cpu')
+
+    model.eval()
+    correct_test = 0
+    total_test = 0
+    all_labels_test = []
+    all_predictions_test = []
+
+    total_inference_time = 0
+    total_inference_energy = 0
+    total_inference_co2 = 0
+    num_batches = 0
+    test_co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True)
+
+    with torch.no_grad():  # No need to calculate gradients during testing
+        for inputs, labels in test_loader:
+            inputs, labels = inputs.to(device), labels.to(device)
+            inputs = inputs.view(-1, input_size)
+
+            monitor.begin_window("inference")
+            py_rapl_test.begin()
+            test_co2_tracker.start()
+            start_time = time.time()
+            outputs = model(inputs)
+            end_time = time.time()
+            total_inference_co2 += test_co2_tracker.stop()
+            py_rapl_test.end()
+            inference_measurement = monitor.end_window("inference")
+
+            batch_inference_time = end_time - start_time
+            total_inference_time += batch_inference_time
+            total_inference_energy += inference_measurement.total_energy
+            num_batches += 1
+
+            _, predicted = torch.max(outputs.data, 1)
+            total_test += labels.size(0)
+            correct_test += (predicted == labels).sum().item()
+
+            # Store labels and predictions for metrics calculation
+            all_labels_test.extend(labels.cpu().numpy())
+            all_predictions_test.extend(predicted.cpu().numpy())
+
+    # Calculate average inference time per batch
+    avg_inference_time_per_batch = total_inference_time / num_batches
+    avg_inference_energy_per_batch = total_inference_energy / num_batches
+
+    test_accuracy = 100 * correct_test / total_test
+    flops_per_second = model.flops * len(test_loader) / total_inference_time
+
+    # Calculate additional metrics for test data
+    test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
+    test_recall = recall_score(all_labels_test, all_predictions_test, average='macro')
+    test_f1 = f1_score(all_labels_test, all_predictions_test, average='macro')
+
+    # Collect results in a dictionary
+    results = {
+        "test_accuracy": test_accuracy,
+        "test_precision": test_precision,
+        "test_recall": test_recall,
+        "test_f1": test_f1,
+        "total_inference_time": total_inference_time,
+        "total_inference_energy": total_inference_energy,
+        "num_batches": num_batches,
+        "avg_inference_time_per_batch": avg_inference_time_per_batch,
+        "avg_inference_energy_per_batch": avg_inference_energy_per_batch,
+        "total_inference_co2": total_inference_co2,
+        "pyRAPL_inference_energy": str(py_rapl_test.result),
+        "flops_per_second": flops_per_second,
+    }
+
+    results_filename = get_unique_filename("test_results", "json")
+    with open(results_filename, "w") as f:
+        json.dump(results, f, indent=4)
+
+    print('=====================================')
+    print('Test Results:')
+    print(f'Test Accuracy: {test_accuracy:.2f}%')
+    print(f'Test Precision: {test_precision:.4f}')
+    print(f'Test Recall: {test_recall:.4f}')
+    print(f'Test F1 Score: {test_f1:.4f}')
+    print(f'Total Inference Time: {total_inference_time:.6f} seconds')
+    print(f'Total Inference Energy: {total_inference_energy:.6f} J')
+    print(f'Total Number of Batches: {num_batches}')
+    print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
+    print(f'Average Inference Energy per Batch: {avg_inference_energy_per_batch:.6f} J')
+    print(f'Total Inference CO2 Emissions: {total_inference_co2}')
+    print(f'pyRAPL Inference Energy: {py_rapl_test.result}')
+    print(f'FLOPs per second: {flops_per_second} FLOPs/s')
+    print('=====================================')
+
+
+
+if __name__ == '__main__':
+    # Call the main function
+    args = parse_args()
+    main(args)
