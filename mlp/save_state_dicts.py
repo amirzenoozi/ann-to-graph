@@ -15,7 +15,7 @@ def parse_args():
     return parser.parse_args()
 
 
-def process_models(model_dir, dtype):
+def process_models(model_dir, dtype, print_log=True):
     model_dir = pathlib.Path(model_dir)
     cleaned_dir = os.path.join(model_dir, "cleaned")
 
@@ -25,14 +25,16 @@ def process_models(model_dir, dtype):
 
     model_files = list(model_dir.glob("*.pth"))
     for model_file in tqdm(model_files, desc="Processing models"):
-        print(f"\nProcessing: {model_file.name}")
         state_dict = torch.load(model_file, map_location='cpu')
-        cleaned_state = pmethods.mlp_mask_remover(state_dict)
+        cleaned_state = pmethods.mlp_mask_remover(state_dict, False)
         converted_state = pmethods.convert_state_dict_dtype(cleaned_state, dtype=dtype)
 
         save_path = os.path.join(cleaned_dir, model_file.name)
         torch.save(converted_state, save_path)
-        print(f"Saved cleaned model to: {save_path}\n")
+        if print_log:
+            print("======= Model Processing Summary =======")
+            print(f"Processing: {model_file.name}")
+            print(f"Saved cleaned model to: {save_path}\n")
 
 
 def main():
@@ -48,7 +50,7 @@ def main():
     if dtype is None:
         raise ValueError("Unsupported dtype. Choose from: float32, float16, int8")
 
-    process_models(args.model_path, dtype)
+    process_models(args.model_path, dtype, False)
 
 
 if __name__ == '__main__':

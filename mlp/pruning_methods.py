@@ -113,7 +113,7 @@ def remove_pruning(model):
     return model
 
 
-def mlp_mask_remover(state_dict) -> dict:
+def mlp_mask_remover(state_dict, print_log=True) -> dict:
     new_state_dict = {}
     total_zeros = 0
     total_nonzeros = 0
@@ -138,13 +138,14 @@ def mlp_mask_remover(state_dict) -> dict:
             new_state_dict[key] = state_dict[key]
 
     # Count zeros and non-zeros in a specific layer
-    print("======= Layer Weights Summary =======")
-    print(f"Total zeros: {total_zeros}")
-    print(f"Total non-zeros: {total_nonzeros}")
-    try:
-        print(f"dtype:{dtype}")
-    except UnboundLocalError as e:
-        print("No dtype found in the state_dict, possibly no weights were pruned.")
+    if print_log:
+        print("======= Layer Weights Summary =======")
+        print(f"Total zeros: {total_zeros}")
+        print(f"Total non-zeros: {total_nonzeros}")
+        try:
+            print(f"dtype:{dtype}")
+        except UnboundLocalError as e:
+            print("No dtype found in the state_dict, possibly no weights were pruned.")
     return new_state_dict
 
 
