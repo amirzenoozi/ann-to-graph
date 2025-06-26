@@ -9,9 +9,9 @@ from typing import Dict, List
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Plot metrics comparison from test results")
-    parser.add_argument('--results_dir', type=str, required=True, help='Path to the directory containing experiment subfolders')
-    parser.add_argument('--plot_type', type=str, default='box', choices=['box', 'dot'], help='Type of plot to generate')
-    parser.add_argument('--output_path', type=str, default='flops_comparison_plot.png', help='Path to save the generated plot')
+    parser.add_argument('-R', '--results_dir', type=str, required=True, help='Path to the directory containing experiment subfolders')
+    parser.add_argument('-P', '--plot_type', type=str, default='box', choices=['box', 'dot'], help='Type of plot to generate')
+    parser.add_argument('-O', '--output_path', type=str, default='flops_comparison_plot.png', help='Path to save the generated plot')
 
     return parser.parse_args()
 
@@ -55,7 +55,7 @@ def plot_box(flops_data: Dict[str, List[float]], output_path: str):
     plt.ylabel('FLOPs/s')
     plt.xlabel('Experiment Type')
     plt.grid(True)
-    plt.savefig(output_path)
+    plt.savefig(os.path.join(output_path, f'output_box.png'))
     plt.close()
 
 
@@ -72,7 +72,7 @@ def plot_dot(flops_data: Dict[str, List[float]], output_path: str):
     plt.xlabel('FLOPs/s')
     plt.ylabel('Experiment Type')
     plt.grid(True)
-    plt.savefig(output_path)
+    plt.savefig(os.path.join(output_path, f'output_dot.png'))
     plt.close()
 
 
