@@ -38,7 +38,6 @@ def parse_args():
     parser = argparse.ArgumentParser(description=desc)
     parser.add_argument('-M', '--model_path', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 64')
-    parser.add_argument('-Y', '--dtype', type=str, default='float32', choices=['float32', 'float16', 'bfloat16', 'int8'], help='Set model weight dtype at test time (float32 or float16)')
     parser.add_argument('-T', '--test_device', type=str, default='cpu', help='Device to evaluate the model on: Default is cpu')
     parser.add_argument('-D', '--dataset', type=int, default='17', help='Dataset ID for UCI ML Repository')
 
@@ -70,9 +69,7 @@ def main(args):
     # Initialize the model, loss function, and optimizer
     model = Main9000MLP(input_size, output_size).to(device)
     state_dict = torch.load(args.model_path, map_location=device)
-    cleaned_state_dict = pmethods.mlp_mask_remover(state_dict)
-    cleaned_state_dict = pmethods.convert_state_dict_dtype(cleaned_state_dict, dtype=dtype_mapping[args.dtype])
-    model.load_state_dict(cleaned_state_dict)
+    model.load_state_dict(state_dict)
     if has_pyrapl:
         py_rapl_test = pyRAPL.Measurement('test_cpu')
         monitor = ZeusMonitor(gpu_indices=[0])
