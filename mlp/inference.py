@@ -40,14 +40,15 @@ def parse_args():
     parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 64')
     parser.add_argument('-T', '--test_device', type=str, default='cpu', help='Device to evaluate the model on: Default is cpu')
     parser.add_argument('-D', '--dataset', type=int, default='17', help='Dataset ID for UCI ML Repository')
+    parser.add_argument('-S', '--save_dir', type=pathlib.Path, default="./", help="Directory to save cleaned .json files")
 
     return parser.parse_args()
 
 
-def get_unique_filename(base_name, ext):
+def get_unique_filename(base_name, ext, directory='./'):
     i = 1
     filename = f"{base_name}_{i}.{ext}"
-    while os.path.exists(filename):
+    while os.path.exists(os.path.join(directory, filename)):
         i += 1
         filename = f"{base_name}_{i}.{ext}"
     return filename
@@ -86,7 +87,8 @@ def main(args):
     num_batches = 0
     test_co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True, measure_power_secs=1, log_level="error")
 
-    with torch.no_grad():  # No need to calculate gradients during testing
+    # No need to calculate gradients during testing
+    with torch.no_grad():
         for inputs, labels in test_loader:
             inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(-1, input_size)
@@ -146,7 +148,12 @@ def main(args):
         "flops_per_second": flops_per_second,
     }
 
-    results_filename = get_unique_filename("test_results", "json")
+    results_filename = get_unique_filename("test_results", "json", args.save_dir)
+    # Create the save directory if it doesn't exist
+    if not os.path.exists(args.save_dir):
+        os.makedirs(args.save_dir)
+
+    results_filename = os.path.join(args.save_dir, results_filename)
     with open(results_filename, "w") as f:
         json.dump(results, f, indent=4)
 
