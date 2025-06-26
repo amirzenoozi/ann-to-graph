@@ -241,7 +241,9 @@ def evaluate_model(model, test_loader, device, monitor, input_size, measurement)
         avg_inference_energy_per_batch = total_inference_energy / num_batches
 
     test_accuracy = 100 * correct_test / total_test
-    flops_per_second = model.flops * len(test_loader) / total_inference_time
+    flops_per_sample = model.compute_flops(input_size=input_size, sparsity=args.sparsity)
+    total_samples = args.batch_size * len(test_loader)
+    flops_per_second = flops_per_sample * len(test_loader) / total_inference_time
 
     # Calculate additional metrics for test data
     test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
@@ -258,6 +260,9 @@ def evaluate_model(model, test_loader, device, monitor, input_size, measurement)
         'num_batches': num_batches,
         'avg_inference_time_per_batch': avg_inference_time_per_batch,
         'avg_inference_energy_per_batch': avg_inference_energy_per_batch if has_pyrapl else 'N/A',
+        'flops_per_sample': flops_per_sample,
+        'total_samples': total_samples,
+        'total_flops': flops_per_sample * total_samples,
         'flops_per_second': flops_per_second,
         'total_inference_co2': total_inference_co2,
         'pyrapl_energy': measurement.result if has_pyrapl else 'N/A',
@@ -527,6 +532,9 @@ def main(args):
     print(f'Total Training CO2 Emissions: {total_training_co2}')
     print(f'Total Inference CO2 Emissions: {evaluation_results["total_inference_co2"]}')
     print(f'pyRAPL Inference Energy: {evaluation_results["pyrapl_energy"]}')
+    print(f'FLOPs per Sample: {evaluation_results["flops_per_sample"]:.2e}')
+    print(f'Total Samples: {evaluation_results["total_samples"]}')
+    print(f'Total FLOPs: {evaluation_results["total_flops"]:.2e}')
     print(f'FLOPs per second: {evaluation_results["flops_per_second"]} FLOPs/s')
     print('=====================================')
     print('Checkpoints saved in:', target_directory)
@@ -547,6 +555,10 @@ def main(args):
         'total_training_co2': total_training_co2,
         'total_inference_co2': evaluation_results['total_inference_co2'],
         'pyrapl_energy': evaluation_results['pyrapl_energy'],
+        'flops_per_sample': evaluation_results['flops_per_sample'],
+        'total_samples': evaluation_results['total_samples'],
+        'total_flops': evaluation_results['total_flops'],
+        'flops_per_second': evaluation_results['flops_per_second'],
     }
 
     # Save the training plot metrics

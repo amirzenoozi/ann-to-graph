@@ -39,7 +39,8 @@ def parse_args():
     parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 64')
     parser.add_argument('-T', '--test_device', type=str, default='cpu', help='Device to evaluate the model on: Default is cpu')
     parser.add_argument('-D', '--dataset', type=int, default='17', help='Dataset ID for UCI ML Repository')
-    parser.add_argument('-S', '--save_dir', type=pathlib.Path, default="./", help="Directory to save cleaned .json files")
+    parser.add_argument('-P', '--save_dir', type=pathlib.Path, default="./", help="Directory to save cleaned .json files")
+    parser.add_argument('-S', '--sparsity', type=float, default=0.8, help='Sparsity level for pruning: Default is 0.5')
 
     return parser.parse_args()
 
@@ -65,6 +66,7 @@ def main(args):
     print(f'Using device: {device}')
 
     train_loader, test_loader, input_size = dataset_utils.uci_dataset_loader(args.dataset, args.batch_size)
+    total_samples = len(test_loader.dataset)
 
     # Initialize the model, loss function, and optimizer
     model = Main9000MLP(input_size, output_size).to(device)
@@ -124,7 +126,9 @@ def main(args):
         avg_inference_energy_per_batch = total_inference_energy / num_batches
 
     test_accuracy = 100 * correct_test / total_test
-    flops_per_second = model.flops * len(test_loader) / total_inference_time
+    flops_per_sample = model.compute_flops(input_size=input_size, sparsity=args.sparsity)
+    total_samples = args.batch_size * len(test_loader)
+    flops_per_second = flops_per_sample * total_samples / total_inference_time
 
     # Calculate additional metrics for test data
     test_precision = precision_score(all_labels_test, all_predictions_test, average='macro', zero_division=0)
@@ -144,6 +148,9 @@ def main(args):
         "avg_inference_energy_per_batch": avg_inference_energy_per_batch if has_pyrapl else 'N/A',
         "total_inference_co2": total_inference_co2,
         "pyRAPL_inference_energy": str(py_rapl_test.result) if has_pyrapl else 'N/A',
+        "flops_per_sample": flops_per_sample,
+        "total_samples": total_samples,
+        "total_flops": flops_per_sample * total_samples,
         "flops_per_second": flops_per_second,
     }
 
@@ -167,6 +174,9 @@ def main(args):
     print(f'Total Number of Batches: {num_batches}')
     print(f'Average Inference Time per Batch: {avg_inference_time_per_batch:.6f} seconds')
     print(f'Total Inference CO2 Emissions: {total_inference_co2}')
+    print(f'FLOPs per Sample: {flops_per_sample:.2e}')
+    print(f'Total Samples: {total_samples}')
+    print(f'Total FLOPs: {results["total_flops"]:.2e}')
     print(f'FLOPs per second: {flops_per_second} FLOPs/s')
     if has_pyrapl:
         print(f'Total Inference Energy: {total_inference_energy:.6f} J')

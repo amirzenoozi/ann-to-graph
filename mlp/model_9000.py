@@ -31,9 +31,6 @@ class Main9000MLP(nn.Module):
         if use_random_init:
             self.random_init_weights()
 
-        # Compute the FLOPs when the model is initialized
-        self.flops = self.compute_flops(input_size)
-
 
     # Random initialization of weights and biases with Normal and Uniform distributions
     def random_init_weights(self):
@@ -72,28 +69,19 @@ class Main9000MLP(nn.Module):
 
 
     # Method to compute the FLOPs for the MLP model
-    def compute_flops(self, input_size):
+    def compute_flops(self, input_size, sparsity=0.0):
         """
-        Compute the FLOPs for the MLP model dynamically by iterating through each layer.
-        This method calculates the number of floating-point operations for each layer and sums them.
+        Compute effective FLOPs based on sparsity.
+        sparsity: fraction of weights pruned (e.g. 0.8 = 80% pruned)
         """
+        density = 1.0 - sparsity
         total_flops = 0
         prev_size = input_size
 
-        # First hidden layer
-        # Formula: 2 * input * output for each element (multiplication + addition)
-        total_flops += 2 * prev_size * self.fc1.out_features
-        prev_size = self.fc1.out_features
+        for layer in [self.fc1, self.fc2, self.fc3, self.fc4]:
+            out_features = layer.out_features
+            flops = 2 * prev_size * out_features
+            total_flops += flops * density
+            prev_size = out_features
 
-        # Second hidden layer
-        total_flops += 2 * prev_size * self.fc2.out_features
-        prev_size = self.fc2.out_features
-
-        # Third hidden layer
-        total_flops += 2 * prev_size * self.fc3.out_features
-        prev_size = self.fc3.out_features
-
-        # Output layer
-        total_flops += 2 * prev_size * self.fc4.out_features
-
-        return total_flops
+        return total_flops  # FLOPs per sample
