@@ -8,10 +8,9 @@ import platform
 import psutil_script
 
 import train as dataset_utils
-import pruning_methods as pmethods
 
 from codecarbon import EmissionsTracker
-from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
+from sklearn.metrics import precision_score, recall_score, f1_score
 from zeus.monitor import ZeusMonitor
 from model_9000 import Main9000MLP
 
