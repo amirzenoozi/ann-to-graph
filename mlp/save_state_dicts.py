@@ -15,7 +15,7 @@ def parse_args():
     return parser.parse_args()
 
 
-def process_models(model_dir, dtype, print_log=True):
+def process_models(model_dir, dtype=torch.float32, print_log=True):
     model_dir = pathlib.Path(model_dir)
     cleaned_dir = os.path.join(model_dir, "cleaned")
 
