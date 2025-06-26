@@ -18,7 +18,10 @@ def parse_args():
 def process_models(model_dir, dtype):
     model_dir = pathlib.Path(model_dir)
     cleaned_dir = os.path.join(model_dir, "cleaned")
-    cleaned_dir.mkdir(exist_ok=True)
+
+    # Create cleaned directory if it doesn't exist
+    if not os.path.exists(cleaned_dir):
+        os.mkdir(cleaned_dir)
 
     model_files = list(model_dir.glob("*.pth"))
     for model_file in tqdm(model_files, desc="Processing models"):
