@@ -84,7 +84,7 @@ def main(args):
     total_inference_energy = 0
     total_inference_co2 = 0
     num_batches = 0
-    test_co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True)
+    test_co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True, measure_power_secs=1, log_level="error")
 
     with torch.no_grad():  # No need to calculate gradients during testing
         for inputs, labels in test_loader:
@@ -150,6 +150,7 @@ def main(args):
     with open(results_filename, "w") as f:
         json.dump(results, f, indent=4)
 
+    print("\n")
     print('=====================================')
     print('Test Results:')
     print(f'Test Accuracy: {test_accuracy:.2f}%')
