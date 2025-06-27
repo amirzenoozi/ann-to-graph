@@ -4,36 +4,38 @@ import visualizer
 
 import matrix as mx
 import scripts as sc
+import mlp.dataset as dataset_utils
+import mlp.pruning_methods as pmethods
 
 from pathlib import Path
-from mnist_mlp.model import DynamicSparseMLP
-from mlp.model_9000 import SetMLP
+from mlp.model_9000 import Main9000MLP
 from timeit import default_timer as timer
+
+# Number of classes in the dataset (e.g., 10 for MNIST)
+output_size = 6
 
 
 def parse_args():
     desc = "Visualize the Neural Network Architecture from a PyTorch Model Checkpoint"
     parser = argparse.ArgumentParser(description=desc)
     parser.add_argument('-P', '--pth', type=str, default='./models/mlp_model.pth', help='What is Your Model Path?')
-    parser.add_argument('-M', '--model', type=str, default='MNIST', help='MNIST or DogVsCat?', choices=['MNIST'])
     parser.add_argument('-J', '--json', type=int, default=0, help='Save the Json Parameters? (1/0)', choices=[0, 1])
-    parser.add_argument('-C', '--csv', type=int, default=0, help='Save the Matrix as a CSV File? (1/0)', choices=[0, 1])
+    parser.add_argument('-C', '--adj_matrix', type=int, default=0, help='Save the Matrix as a CSV File? (1/0)', choices=[0, 1])
+    parser.add_argument('-L', '--adj_list', type=int, default=0, help='Save the Adj as a Json File? (1/0)', choices=[0, 1])
     parser.add_argument('-V', '--visualize', type=int, default=0, help='Visualize the Network? (1/0)', choices=[0, 1])
     parser.add_argument('-W', '--weighted', type=int, default=1, help='Does it a Weighted Graph? (1/0)', choices=[0, 1])
+    parser.add_argument('-D', '--dataset', type=int, default='33', help='Dataset ID for UCI ML Repository')
 
     return parser.parse_args()
 
 
 def main(args):
-    if args.model == 'MNIST':
-        input_size = 28 * 28
-        hidden_size = 16
-        output_size = 10
-        # model = SetMLP(input_size, output_size)
-        model = DynamicSparseMLP(input_size, hidden_size, output_size)
-    else:
-        print('Model not found!')
-        return
+    # Check if GPU is available
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    print(f'Using device: {device}')
+
+    _, _, input_size = dataset_utils.uci_dataset_loader(args.dataset, 32)
+    model = Main9000MLP(input_size=input_size, num_classes=output_size, use_random_init=False).to(device)
 
     # Extract the parent directory and the file name
     checkpoint_path = Path(args.pth)
@@ -42,31 +44,16 @@ def main(args):
     output_filename = f'{checkpoint_parent_dir}/{file_name}'
 
     # Load the saved model state dictionary from a .pth file
-    checkpoint = torch.load(checkpoint_path)
-
-    # Apply the masks to the original weights
-    if args.model in ['MNIST']:
-        for key in list(checkpoint.keys()):
-            if 'weight_orig' in key:
-                # Compute the sparse weights
-                sparse_weights = checkpoint[key] * checkpoint[key.replace('weight_orig', 'weight_mask')]
-                # Assign the sparse weights to the corresponding key
-                checkpoint[key.replace('_orig', '')] = sparse_weights
-                # Remove the original and mask keys from the state_dict
-                del checkpoint[key]
-                del checkpoint[key.replace('weight_orig', 'weight_mask')]
+    state_dict = torch.load(checkpoint_path, map_location=device)
+    clean_state_dict = pmethods.mlp_mask_remover(state_dict, False)
 
     # Load the checkpoint into the model
-    model.load_state_dict(checkpoint)
+    model.load_state_dict(clean_state_dict)
 
     # Extract the adjacency matrix from the model
     start_time = timer()
     feature_layers, classification_layers = mx.split_layers(model)
     matrix, nodes, edges, layers = mx.extract_adjacency_matrix(classification_layers, bool(args.weighted))
-
-    if args.visualize == 1:
-        print(f"Number of Nodes: {nodes}")
-        print(f"Number of Edges: {edges}")
 
     end_time = timer()
 
@@ -79,14 +66,14 @@ def main(args):
         model_parameters = {
             'nodes': nodes,
             'edges': edges,
-            'time': end_time - start_time,
             'csv': f'{output_filename}.csv',
+            'adj_list': f'{output_filename}_adj_list.json',
             'model_path': args.pth,
-            'model_name': args.model,
             'largest_connected_component_size': largest_cc_size,
+            'extraction_time': end_time - start_time,
         }
 
-        sc.store_matrix_parameters(model_parameters, f'{output_filename}.json')
+        sc.json_exporter(model_parameters, f'{output_filename}.json')
         mx.plot_degree_distribution(degrees, probabilities, file_name, f'{output_filename}_degree_distribution.png', args.visualize)
 
         # Centrality Ranking of the Nodes with 3 different methods
@@ -102,12 +89,34 @@ def main(args):
         mx.plot_centrality_histogram(eigenvector_centrality, 'Eigenvector Centrality Distribution', f'{output_filename}_eigenvector_centrality.png', args.visualize)
         mx.store_graph_in_gephi_format(matrix, f'{output_filename}_gephi.gexf')
 
-    if args.csv == 1:
+    # Store the adjacency matrix in CSV format
+    if args.adj_matrix == 1:
         print('Storing the Adjacency Matrix as a CSV File...')
         sc.store_adjacency_matrix(matrix, f'{output_filename}.csv')
 
-    print('Visualizing the Network...')
-    visualizer.draw_network_from_adjacency_matrix(matrix, layers, f'{output_filename}.png', args.visualize)
+    # Store the adjacency list in JSON format
+    if args.adj_list == 1:
+        adj_list = mx.adj_matrix_to_adj_list(matrix, args.weighted)
+        sc.json_exporter(adj_list, f'{output_filename}_adj_list.json')
+
+    # Visualize the Network
+    if args.visualize == 1:
+        print('Visualizing the Network...')
+        visualizer.draw_network_from_adjacency_matrix(matrix, layers, f'{output_filename}.png')
+
+
+    print("\n")
+    print('=====================================')
+    print(f'Matric Extraction Time: {end_time - start_time:.2f} seconds')
+    print(f'Number of Nodes: {nodes}')
+    print(f'Number of Edges: {edges}')
+    print(f'Adjacency Matrix Shape: {matrix.shape}')
+    print(f'Adjacency Matrix File: {output_filename}.csv')
+    print(f'Adjacency List File: {output_filename}_adj_list.json')
+    print(f'Graph Parameters File: {output_filename}.json')
+    print(f'Gephi Format File: {output_filename}_gephi.gexf')
+    print('=====================================')
+
 
 
 if __name__ == '__main__':
