@@ -7,7 +7,7 @@ def store_adjacency_matrix(matrix, filename):
     np.savetxt(filename, matrix, delimiter=",")
 
 
-def store_matrix_parameters(data, filename):
+def json_exporter(data, filename):
     # Store Data in Json Format
     with open(filename, 'w') as file:
         json.dump(data, file, indent=4)
