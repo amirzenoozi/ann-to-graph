@@ -21,7 +21,7 @@ def split_layers(model):
     return feature_layers, classification_layers
 
 
-def extract_adjacency_matrix(model, isWeightedGraph=True):
+def extract_adjacency_matrix(model, is_weighted=True):
     # Map neuron indices to unique integers
     neuron_indices = {}
     current_index = 0
@@ -54,7 +54,7 @@ def extract_adjacency_matrix(model, isWeightedGraph=True):
                     else:
                         weight = layer.weight[j, i].item()
 
-                    if isWeightedGraph:
+                    if is_weighted:
                         adjacency_matrix[i_index, j_index] = weight
                     else:
                         adjacency_matrix[i_index, j_index] = 1 if weight != 0 else 0
@@ -67,6 +67,31 @@ def extract_adjacency_matrix(model, isWeightedGraph=True):
     num_edges = np.count_nonzero(adjacency_matrix)
 
     return adjacency_matrix, num_nodes, num_edges, layers_nodes
+
+
+def adj_matrix_to_adj_list(adj_matrix: np.ndarray, is_weighted: bool = False) -> dict:
+    """
+    Convert an adjacency matrix to an adjacency list.
+
+    Args:
+        adj_matrix (np.ndarray): The adjacency matrix.
+        is_weighted (bool): Whether the graph is weighted.
+
+    Returns:
+        dict: The adjacency list representation.
+    """
+    G = create_graph_from_adjacency_matrix(adj_matrix)
+
+    if is_weighted:
+        return {
+            node: {nbr: G.edges[node, nbr]['weight'] for nbr in G.successors(node)}
+            for node in G.nodes
+        }
+    else:
+        return {
+            node: list(G.successors(node))
+            for node in G.nodes
+        }
 
 
 def extract_layer_information(model_layers, layers_nodes, size, last_layer):
@@ -164,6 +189,15 @@ def store_graph_in_gephi_format(adjacency_matrix, file_name):
 
 
 def create_graph_from_adjacency_matrix(adjacency_matrix):
+    """
+    Create a directed weighted graph from an adjacency matrix.
+
+    Args:
+        adjacency_matrix (np.ndarray): Square matrix representing edge weights.
+
+    Returns:
+        nx.DiGraph: Directed graph with weights.
+    """
     G = nx.DiGraph()
     size = len(adjacency_matrix)
     for i in range(size):
