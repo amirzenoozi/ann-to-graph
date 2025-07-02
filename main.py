@@ -65,51 +65,55 @@ def main(args):
 
     # Store the adjacency matrix in CSV format
     if args.adj_matrix == 1:
-        print('Storing the Adjacency Matrix as a CSV File...')
-        sc.store_adjacency_matrix(matrix, f'{output_filename}.csv')
+        with yaspin(text="Storing the Adjacency Matrix as a CSV File...", color="cyan") as spinner:
+            sc.store_adjacency_matrix(matrix, f'{output_filename}.csv')
+            spinner.ok("✅")
 
     # Store the adjacency list in JSON format
     if args.adj_list == 1:
-        print('Storing the Adjacency List as a JSON File...')
-        adj_list = mx.adj_matrix_to_adj_list(matrix, args.weighted)
-        sc.json_exporter(adj_list, f'{output_filename}_adj_list.json')
+        with yaspin(text="Storing the Adjacency List as a JSON File...", color="cyan") as spinner:
+            adj_list = mx.adj_matrix_to_adj_list(matrix, args.weighted)
+            sc.json_exporter(adj_list, f'{output_filename}_adj_list.json')
+            spinner.ok("✅")
 
     # Model Parameters to be stored in JSON
     if args.json == 1:
-        print('Storing the Model Parameters in a JSON File...')
-        degrees, probabilities = mx.calculate_degree_distribution(matrix, bool(args.weighted))
-        in_degree_centrality, out_degree_centrality, betweenness_centrality, eigenvector_centrality = mx.calculate_centrality_metrics(matrix, bool(args.weighted))
-        largest_cc_size = mx.calculate_largest_connected_component_size(matrix, True)
-        model_parameters = {
-            'nodes': nodes,
-            'edges': edges,
-            'csv': f'{output_filename}.csv',
-            'adj_list': f'{output_filename}_adj_list.json',
-            'model_path': args.pth,
-            'largest_connected_component_size': largest_cc_size,
-            'extraction_time': end_time - start_time,
-        }
+        with yaspin(text="Storing the Model Parameters in a JSON File...", color="cyan") as spinner:
+            degrees, probabilities = mx.calculate_degree_distribution(matrix, bool(args.weighted))
+            in_degree_centrality, out_degree_centrality, betweenness_centrality, eigenvector_centrality = mx.calculate_centrality_metrics(matrix, bool(args.weighted))
+            largest_cc_size = mx.calculate_largest_connected_component_size(matrix, True)
+            model_parameters = {
+                'nodes': nodes,
+                'edges': edges,
+                'csv': f'{output_filename}.csv',
+                'adj_list': f'{output_filename}_adj_list.json',
+                'model_path': args.pth,
+                'largest_connected_component_size': largest_cc_size,
+                'extraction_time': end_time - start_time,
+            }
 
-        sc.json_exporter(model_parameters, f'{output_filename}.json')
-        mx.plot_degree_distribution(degrees, probabilities, file_name, f'{output_filename}_degree_distribution.png', args.visualize)
+            sc.json_exporter(model_parameters, f'{output_filename}.json')
+            mx.plot_degree_distribution(degrees, probabilities, file_name, f'{output_filename}_degree_distribution.png', args.visualize)
 
-        # Centrality Ranking of the Nodes with 3 different methods
-        in_degree_ranking = mx.rank_nodes(in_degree_centrality)
-        out_degree_ranking = mx.rank_nodes(out_degree_centrality)
-        betweenness_ranking = mx.rank_nodes(betweenness_centrality)
-        eigenvector_ranking = mx.rank_nodes(eigenvector_centrality)
+            # Centrality Ranking of the Nodes with 3 different methods
+            in_degree_ranking = mx.rank_nodes(in_degree_centrality)
+            out_degree_ranking = mx.rank_nodes(out_degree_centrality)
+            betweenness_ranking = mx.rank_nodes(betweenness_centrality)
+            eigenvector_ranking = mx.rank_nodes(eigenvector_centrality)
 
-        # Draw ranking Plot
-        mx.plot_centrality_histogram(in_degree_centrality, 'InDegree Centrality Distribution', f'{output_filename}_in_degree_centrality.png', args.visualize)
-        mx.plot_centrality_histogram(out_degree_centrality, 'OutDegree Centrality Distribution', f'{output_filename}_out_degree_centrality.png', args.visualize)
-        mx.plot_centrality_histogram(betweenness_centrality, 'Betweenness Centrality Distribution', f'{output_filename}_betweenness_centrality.png', args.visualize)
-        mx.plot_centrality_histogram(eigenvector_centrality, 'Eigenvector Centrality Distribution', f'{output_filename}_eigenvector_centrality.png', args.visualize)
-        mx.store_graph_in_gephi_format(matrix, f'{output_filename}_gephi.gexf')
+            # Draw ranking Plot
+            mx.plot_centrality_histogram(in_degree_centrality, 'InDegree Centrality Distribution', f'{output_filename}_in_degree_centrality.png', args.visualize)
+            mx.plot_centrality_histogram(out_degree_centrality, 'OutDegree Centrality Distribution', f'{output_filename}_out_degree_centrality.png', args.visualize)
+            mx.plot_centrality_histogram(betweenness_centrality, 'Betweenness Centrality Distribution', f'{output_filename}_betweenness_centrality.png', args.visualize)
+            mx.plot_centrality_histogram(eigenvector_centrality, 'Eigenvector Centrality Distribution', f'{output_filename}_eigenvector_centrality.png', args.visualize)
+            mx.store_graph_in_gephi_format(matrix, f'{output_filename}_gephi.gexf')
+            spinner.ok("✅")
 
     # Visualize the Network
     if args.visualize == 1:
-        print('Visualizing the Network...')
-        visualizer.draw_network_from_adjacency_matrix(matrix, layers, f'{output_filename}.png')
+        with yaspin(text="Visualizing the Network...", color="cyan") as spinner:
+            visualizer.draw_network_from_adjacency_matrix(matrix, layers, f'{output_filename}.png')
+            spinner.ok("✅")
 
 
     print("\n")
