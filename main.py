@@ -7,6 +7,7 @@ import scripts as sc
 import mlp.dataset as dataset_utils
 import mlp.pruning_methods as pmethods
 
+from yaspin import yaspin
 from pathlib import Path
 from mlp.model_9000 import Main9000MLP
 from timeit import default_timer as timer
@@ -34,28 +35,33 @@ def main(args):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
 
+    print("Loading the Model and Dataset...")
     _, _, input_size = dataset_utils.uci_dataset_loader(args.dataset, 32)
     model = Main9000MLP(input_size=input_size, num_classes=output_size, use_random_init=False).to(device)
 
     # Extract the parent directory and the file name
+    print("Retrieving the Model Checkpoint...")
     checkpoint_path = Path(args.pth)
     checkpoint_parent_dir = checkpoint_path.parent.absolute()
     file_name = checkpoint_path.name.split('.')[0]
     output_filename = f'{checkpoint_parent_dir}/{file_name}'
 
     # Load the saved model state dictionary from a .pth file
+    print(f"Loading the Model Checkpoint from {checkpoint_path}...")
     state_dict = torch.load(checkpoint_path, map_location=device)
     clean_state_dict = pmethods.mlp_mask_remover(state_dict, False)
 
     # Load the checkpoint into the model
+    print("Loading the Model State Dictionary...")
     model.load_state_dict(clean_state_dict)
 
     # Extract the adjacency matrix from the model
-    start_time = timer()
-    feature_layers, classification_layers = mx.split_layers(model)
-    matrix, nodes, edges, layers = mx.extract_adjacency_matrix(classification_layers, bool(args.weighted))
-
-    end_time = timer()
+    with yaspin(text="Extracting adjacency matrix...", color="cyan") as spinner:
+        start_time = timer()
+        feature_layers, classification_layers = mx.split_layers(model)
+        matrix, nodes, edges, layers = mx.extract_adjacency_matrix(classification_layers, bool(args.weighted))
+        end_time = timer()
+        spinner.ok("✅")
 
     # Model Parameters to be stored in JSON
     if args.json == 1:
