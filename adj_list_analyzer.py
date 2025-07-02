@@ -17,12 +17,12 @@ def load_adj_list(path):
         return json.load(f)
 
 
-def build_graph_from_adj_list(adj_list, filter_fn):
-    G = nx.Graph()
+def build_graph_from_adj_list(adj_list, filter_fn=None):
+    G = nx.DiGraph()
     for src, neighbors in adj_list.items():
-        for dest, weight in neighbors:
+        for dest, weight in neighbors.items():
             weight = float(weight)
-            if filter_fn(weight):
+            if filter_fn is None or filter_fn(weight):
                 G.add_edge(int(src), int(dest), weight=weight)
     return G
 
