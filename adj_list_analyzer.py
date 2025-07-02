@@ -1,6 +1,8 @@
 import argparse
 import json
 import networkx as nx
+
+from yaspin import yaspin
 from pathlib import Path
 
 
@@ -44,13 +46,25 @@ def compute_graph_metrics(G):
 
 
 def compare_positive_negative_edges(adj_list_path):
-    adj_list = load_adj_list(Path(adj_list_path))
+    with yaspin(text="Loading adjacency list...", color="cyan") as spinner:
+        adj_list = load_adj_list(Path(adj_list_path))
+        spinner.ok("✅")
 
-    G_pos = build_graph_from_adj_list(adj_list, lambda w: w > 0)
-    G_neg = build_graph_from_adj_list(adj_list, lambda w: w < 0)
+    with yaspin(text="Building Positive Edge Graph...", color="cyan") as spinner:
+        G_pos = build_graph_from_adj_list(adj_list, lambda w: w > 0)
+        spinner.ok("✅")
 
-    pos_metrics = compute_graph_metrics(G_pos)
-    neg_metrics = compute_graph_metrics(G_neg)
+    with yaspin(text="Building Negative Edge Graph...", color="cyan") as spinner:
+        G_neg = build_graph_from_adj_list(adj_list, lambda w: w < 0)
+        spinner.ok("✅")
+
+    with yaspin(text="Computing Graph Metrics...", color="cyan") as spinner:
+        spinner.text = "Computing metrics for positive edges..."
+        pos_metrics = compute_graph_metrics(G_pos)
+
+        spinner.text = "Computing metrics for negative edges..."
+        neg_metrics = compute_graph_metrics(G_neg)
+        spinner.ok("✅")
 
     print("\n🔍 Positive Edge Metrics:")
     for k, v in pos_metrics.items():
