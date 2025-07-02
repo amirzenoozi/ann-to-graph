@@ -93,7 +93,8 @@ def compare_positive_negative_edges(adj_list_path):
         "positive_edge_metrics": pos_metrics,
         "negative_edge_metrics": neg_metrics
     }
-    sc.json_exporter(full_metrics, f'positive_vs_negative_metrics.json')
+    output_path = Path(adj_list_path).with_name(Path(adj_list_path).stem + "_edge_metrics.json")
+    sc.json_exporter(full_metrics, output_path)
 
     # Return the metrics for further processing if needed
     return pos_metrics, neg_metrics
