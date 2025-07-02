@@ -63,6 +63,16 @@ def main(args):
         end_time = timer()
         spinner.ok("✅")
 
+    # Store the adjacency matrix in CSV format
+    if args.adj_matrix == 1:
+        print('Storing the Adjacency Matrix as a CSV File...')
+        sc.store_adjacency_matrix(matrix, f'{output_filename}.csv')
+
+    # Store the adjacency list in JSON format
+    if args.adj_list == 1:
+        adj_list = mx.adj_matrix_to_adj_list(matrix, args.weighted)
+        sc.json_exporter(adj_list, f'{output_filename}_adj_list.json')
+
     # Model Parameters to be stored in JSON
     if args.json == 1:
         print('Storing the Model Parameters in a JSON File...')
@@ -94,16 +104,6 @@ def main(args):
         mx.plot_centrality_histogram(betweenness_centrality, 'Betweenness Centrality Distribution', f'{output_filename}_betweenness_centrality.png', args.visualize)
         mx.plot_centrality_histogram(eigenvector_centrality, 'Eigenvector Centrality Distribution', f'{output_filename}_eigenvector_centrality.png', args.visualize)
         mx.store_graph_in_gephi_format(matrix, f'{output_filename}_gephi.gexf')
-
-    # Store the adjacency matrix in CSV format
-    if args.adj_matrix == 1:
-        print('Storing the Adjacency Matrix as a CSV File...')
-        sc.store_adjacency_matrix(matrix, f'{output_filename}.csv')
-
-    # Store the adjacency list in JSON format
-    if args.adj_list == 1:
-        adj_list = mx.adj_matrix_to_adj_list(matrix, args.weighted)
-        sc.json_exporter(adj_list, f'{output_filename}_adj_list.json')
 
     # Visualize the Network
     if args.visualize == 1:
