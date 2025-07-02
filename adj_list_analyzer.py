@@ -29,18 +29,31 @@ def build_graph_from_adj_list(adj_list, filter_fn=None):
     return G
 
 
-def compute_graph_metrics(G):
+def compute_graph_metrics(G: nx.DiGraph) -> dict:
     metrics = {
         "num_edges": G.number_of_edges(),
-        "avg_weight": round(sum(abs(data['weight']) for _, _, data in G.edges(data=True)) / G.number_of_edges(), 4)
-        if G.number_of_edges() > 0 else 0.0,
-        "avg_degree": round(sum(dict(G.degree()).values()) / G.number_of_nodes(), 2)
-        if G.number_of_nodes() > 0 else 0.0,
-        "avg_edge_betweenness": round(sum(nx.edge_betweenness_centrality(G).values()) / G.number_of_edges(), 6)
-        if G.number_of_edges() > 0 else 0.0,
-        "avg_clustering": round(nx.average_clustering(G), 4)
-        if G.number_of_nodes() > 0 else 0.0,
-        "num_components": nx.number_connected_components(G)
+        "avg_weight": round(
+            sum(abs(data['weight']) for _, _, data in G.edges(data=True)) / G.number_of_edges(), 4
+        ) if G.number_of_edges() > 0 else 0.0,
+
+        "avg_in_degree": round(
+            sum(dict(G.in_degree()).values()) / G.number_of_nodes(), 2
+        ) if G.number_of_nodes() > 0 else 0.0,
+
+        "avg_out_degree": round(
+            sum(dict(G.out_degree()).values()) / G.number_of_nodes(), 2
+        ) if G.number_of_nodes() > 0 else 0.0,
+
+        "avg_edge_betweenness": round(
+            sum(nx.edge_betweenness_centrality(G).values()) / G.number_of_edges(), 6
+        ) if G.number_of_edges() > 0 else 0.0,
+
+        "avg_clustering": round(
+            nx.average_clustering(G.to_undirected()), 4
+        ) if G.number_of_nodes() > 0 else 0.0,
+
+        "num_weakly_connected_components": nx.number_weakly_connected_components(G),
+        "num_strongly_connected_components": nx.number_strongly_connected_components(G)
     }
     return metrics
 
