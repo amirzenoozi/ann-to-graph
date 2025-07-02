@@ -1,6 +1,7 @@
 import argparse
 import json
 import networkx as nx
+import scripts as sc
 
 from yaspin import yaspin
 from pathlib import Path
@@ -87,6 +88,14 @@ def compare_positive_negative_edges(adj_list_path):
     for k, v in neg_metrics.items():
         print(f"  {k}: {v}")
 
+    # Prepare the full report
+    full_metrics = {
+        "positive_edge_metrics": pos_metrics,
+        "negative_edge_metrics": neg_metrics
+    }
+    sc.json_exporter(full_metrics, f'positive_vs_negative_metrics.json')
+
+    # Return the metrics for further processing if needed
     return pos_metrics, neg_metrics
 
 
