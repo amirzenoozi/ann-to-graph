@@ -21,6 +21,7 @@ def build_graph_from_adj_list(adj_list, filter_fn):
     G = nx.Graph()
     for src, neighbors in adj_list.items():
         for dest, weight in neighbors:
+            weight = float(weight)
             if filter_fn(weight):
                 G.add_edge(int(src), int(dest), weight=weight)
     return G
