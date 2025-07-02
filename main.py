@@ -70,6 +70,7 @@ def main(args):
 
     # Store the adjacency list in JSON format
     if args.adj_list == 1:
+        print('Storing the Adjacency List as a JSON File...')
         adj_list = mx.adj_matrix_to_adj_list(matrix, args.weighted)
         sc.json_exporter(adj_list, f'{output_filename}_adj_list.json')
 
