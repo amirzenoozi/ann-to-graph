@@ -38,15 +38,15 @@ def compute_graph_metrics(G: nx.DiGraph) -> dict:
         ) if G.number_of_edges() > 0 else 0.0,
 
         "avg_in_degree": round(
-            sum(dict(G.in_degree()).values()) / G.number_of_nodes(), 2
+            sum(dict(G.in_degree(weight='weight')).values()) / G.number_of_nodes(), 2
         ) if G.number_of_nodes() > 0 else 0.0,
 
         "avg_out_degree": round(
-            sum(dict(G.out_degree()).values()) / G.number_of_nodes(), 2
+            sum(dict(G.out_degree(weight='weight')).values()) / G.number_of_nodes(), 2
         ) if G.number_of_nodes() > 0 else 0.0,
 
         "avg_edge_betweenness": round(
-            sum(nx.edge_betweenness_centrality(G).values()) / G.number_of_edges(), 6
+            sum(nx.edge_betweenness_centrality(G, weight='weight').values()) / G.number_of_edges(), 6
         ) if G.number_of_edges() > 0 else 0.0,
 
         "avg_clustering": round(
