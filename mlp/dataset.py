@@ -46,12 +46,13 @@ def handle_dermatology_labels(data_frame):
     return x, y
 
 
-def uci_dataset_loader(dataset_id, batch_size=64):
+def uci_dataset_loader(dataset_id, batch_size=64, train_subset_size=None):
     """
     Load dataset from a CSV file and return a DataLoader.
     Args:
         dataset_id (int): Dataset ID for UCI ML Repository.
         batch_size (int): Batch size for the DataLoader.
+        train_subset_size (int or None): If set, only use N samples from train set.
     Returns:
         train_loader (DataLoader): DataLoader for the training set.
         test_loader (DataLoader): DataLoader for the test set.
@@ -77,6 +78,10 @@ def uci_dataset_loader(dataset_id, batch_size=64):
 
     # Split the dataset into train and test sets
     X_train, X_test, y_train, y_test = train_test_split(X_tensor, y_tensor, test_size=0.2, random_state=42)
+
+    if train_subset_size is not None:
+        X_train = X_train[:train_subset_size]
+        y_train = y_train[:train_subset_size]
 
     # Create DataLoader for mini-batch processing
     train_dataset = TensorDataset(X_train, y_train)
