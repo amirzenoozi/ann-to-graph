@@ -24,6 +24,7 @@ from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_sc
 from torch.utils.data import DataLoader, TensorDataset
 from torch.multiprocessing import freeze_support
 from model_9000 import Main9000MLP
+from model_96 import Main96MLP
 from early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
@@ -197,7 +198,7 @@ def main(args):
     train_loader, test_loader, input_size = dataset_utils.uci_dataset_loader(args.dataset, args.batch_size)
 
     # Initialize the model, loss function, and optimizer
-    model = Main9000MLP(input_size, output_size, args.random_init).to(device)
+    model = Main96MLP(input_size, output_size, args.random_init).to(device)
     if has_pyrapl:
         monitor = ZeusMonitor(gpu_indices=[0])
 
@@ -428,7 +429,7 @@ def main(args):
         cleaned_state_dict = pmethods.convert_state_dict_dtype(cleaned_state_dict, dtype=dtype_mapping[args.dtype])
 
     # Load the cleaned state_dict into the model
-    test_model = Main9000MLP(input_size, output_size).to(args.test_device)
+    test_model = Main96MLP(input_size, output_size).to(args.test_device)
     test_model.load_state_dict(cleaned_state_dict)
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     if has_pyrapl:
