@@ -8,6 +8,7 @@ import scripts as sc
 from mlp import pruning_methods as pmethods
 from mlp import dataset as dataset_utils
 from mlp.model_9000 import Main9000MLP
+from mlp.model_96 import Main96MLP
 from yaspin import yaspin
 from pathlib import Path
 from timeit import default_timer as timer
@@ -37,7 +38,7 @@ def main(args):
 
     print("Loading the Model and Dataset...")
     _, _, input_size = dataset_utils.uci_dataset_loader(args.dataset, 32)
-    model = Main9000MLP(input_size=input_size, num_classes=output_size, use_random_init=False).to(device)
+    model = Main96MLP(input_size=input_size, num_classes=output_size, use_random_init=False).to(device)
 
     # Extract the parent directory and the file name
     print("Retrieving the Model Checkpoint...")
