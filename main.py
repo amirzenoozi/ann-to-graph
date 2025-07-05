@@ -4,12 +4,12 @@ import visualizer
 
 import matrix as mx
 import scripts as sc
-import mlp.dataset as dataset_utils
-import mlp.pruning_methods as pmethods
 
+from mlp import pruning_methods as pmethods
+from mlp import dataset as dataset_utils
+from mlp.model_9000 import Main9000MLP
 from yaspin import yaspin
 from pathlib import Path
-from mlp.model_9000 import Main9000MLP
 from timeit import default_timer as timer
 
 # Number of classes in the dataset (e.g., 10 for MNIST)
