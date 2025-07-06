@@ -245,3 +245,13 @@ def calculate_largest_connected_component_size(adjacency_matrix, is_DiGraph=True
 
     # Return the size of the largest connected component
     return len(largest_cc)
+
+
+def build_graph_from_adj_list(adj_list, filter_fn=None):
+    G = nx.DiGraph()
+    for src, neighbors in adj_list.items():
+        for dest, weight in neighbors.items():
+            weight = float(weight)
+            if filter_fn is None or filter_fn(weight):
+                G.add_edge(int(src), int(dest), weight=weight)
+    return G
