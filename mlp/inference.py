@@ -5,8 +5,8 @@ import os
 import time
 import json
 import platform
-import mlp.psutil_script
 
+import mlp.psutil_script as psutil_script
 import mlp.dataset as dataset_utils
 
 from codecarbon import EmissionsTracker
