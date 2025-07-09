@@ -4,8 +4,6 @@ import pathlib
 import platform
 import sys
 
-sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))
-
 import torch
 import json
 import time
