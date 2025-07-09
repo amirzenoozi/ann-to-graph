@@ -2,7 +2,7 @@ import os
 import pathlib
 import argparse
 import torch
-import pruning_methods as pmethods
+import mlp.pruning_methods as pmethods
 from tqdm import tqdm
 
 

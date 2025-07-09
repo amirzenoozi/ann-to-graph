@@ -5,14 +5,15 @@ import os
 import time
 import json
 import platform
-import psutil_script
+import mlp.psutil_script
 
-import train as dataset_utils
+import mlp.dataset as dataset_utils
 
 from codecarbon import EmissionsTracker
 from sklearn.metrics import precision_score, recall_score, f1_score
 from zeus.monitor import ZeusMonitor
-from model_9000 import Main9000MLP
+from mlp.model_9000 import Main9000MLP
+from mlp.model_96 import Main96MLP
 
 output_size = 6  # Number of classes in the dataset (e.g., 10 for MNIST)
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"

@@ -12,8 +12,8 @@ import pandas as pd
 import torch.nn as nn
 import torch.optim as optim
 import matplotlib.pyplot as plt
-import pruning_methods as pmethods
-import dataset as dataset_utils
+import mlp.pruning_methods as pmethods
+import mlp.dataset as dataset_utils
 
 from codecarbon import EmissionsTracker
 from datetime import datetime
@@ -23,9 +23,9 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
 from torch.utils.data import DataLoader, TensorDataset
 from torch.multiprocessing import freeze_support
-from model_9000 import Main9000MLP
-from model_96 import Main96MLP
-from early_stopping import EarlyStopping
+from mlp.model_9000 import Main9000MLP
+from mlp.model_96 import Main96MLP
+from mlp.early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
 random_seed = int(time.time())
