@@ -3,7 +3,7 @@ import torch
 import torch.nn as nn
 import torch.nn.utils.prune as tprune
 
-from mlp.erdos_renyi_pruning import ErdosRenyiPruningMethod
+from erdos_renyi_pruning import ErdosRenyiPruningMethod
 
 
 def modify_weights_with_set(model, prune_percentage=0.2) -> nn.Module:
