@@ -2,7 +2,6 @@ import argparse
 import os
 import pathlib
 import platform
-import sys
 
 import torch
 import json
