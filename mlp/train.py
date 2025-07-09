@@ -195,7 +195,7 @@ def main(args):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
 
-    train_loader, test_loader, input_size = dataset_utils.uci_dataset_loader(args.dataset, args.batch_size)
+    train_loader, test_loader, input_size = dataset_utils.uci_dataset_loader(args.dataset, args.batch_size, 10)
 
     # Initialize the model, loss function, and optimizer
     model = Main96MLP(input_size, output_size, args.random_init).to(device)
