@@ -56,7 +56,7 @@ def plot_box(flops_data: Dict[str, List[float]], output_path: str, variable: str
     labels = []
     possible_ylabel = {
         'flops_per_second': 'FLOPs per Second',
-        'flops': 'FLOPs',
+        'total_flops': 'FLOPs',
         'test_f1': 'F1 Score',
         'test_accuracy': 'Accuracy (%)',
         'total_inference_time': 'Total Inference Time (s)',
@@ -84,7 +84,7 @@ def plot_dot(flops_data: Dict[str, List[float]], output_path: str, variable: str
     plt.figure(figsize=(10, 6))
     possible_ylabel = {
         'flops_per_second': 'FLOPs per Second',
-        'flops': 'FLOPs',
+        'total_flops': 'FLOPs',
         'test_f1': 'F1 Score',
         'test_accuracy': 'Accuracy (%)',
         'total_inference_time': 'Total Inference Time (s)',
@@ -124,7 +124,7 @@ def plot_bar(flops_data: Dict[str, List[float]], output_path: str, variable: str
     }
     possible_ylabel = {
         'flops_per_second': 'FLOPs per Second',
-        'flops': 'FLOPs',
+        'total_flops': 'FLOPs',
         'test_f1': 'F1 Score',
         'test_accuracy': 'Accuracy (%)',
         'total_inference_time': 'Total Inference Time (s)',
