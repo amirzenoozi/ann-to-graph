@@ -70,8 +70,10 @@ def plot_box(flops_data: Dict[str, List[float]], output_path: str, variable: str
     sns.boxplot(x=labels, y=data)
     plt.ylabel(possible_ylabel[variable])
     plt.xlabel('Experiment Type')
-    plt.grid(True)
-    plt.savefig(os.path.join(output_path, f'{variable}_output_box.png'))
+    plt.grid(True, linestyle='--', alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(os.path.join(output_path, f'{variable}_output_box.eps'), format='eps', bbox_inches='tight')
+    plt.savefig(os.path.join(output_path, f'{variable}_output_box.png'), format='png', bbox_inches='tight')
     plt.close()
 
 
@@ -96,8 +98,10 @@ def plot_dot(flops_data: Dict[str, List[float]], output_path: str, variable: str
     plt.yticks(range(len(flops_data)), flops_data.keys())
     plt.ylabel(possible_ylabel[variable])
     plt.ylabel('Experiment Type')
-    plt.grid(True)
-    plt.savefig(os.path.join(output_path, f'{variable}_output_dot.png'))
+    plt.grid(True, linestyle='--', alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(os.path.join(output_path, f'{variable}_output_dot.eps'), format='eps', bbox_inches='tight')
+    plt.savefig(os.path.join(output_path, f'{variable}_output_dot.png'), format='png', bbox_inches='tight')
     plt.close()
 
 
