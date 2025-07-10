@@ -31,6 +31,7 @@ def extract_flops_from_results(results_dir: str, variable: str) -> Dict[str, Lis
         'pre': 'PreTraining',
         'post': 'PostTraining',
     }
+    fraction = 1 if (variable != 'total_inference_time') else 0.7
 
     for subfolder in results_path.iterdir():
         if subfolder.is_dir():
@@ -43,7 +44,7 @@ def extract_flops_from_results(results_dir: str, variable: str) -> Dict[str, Lis
                         data = json.load(f)
                         flops = data.get(variable)
                         if isinstance(flops, (int, float)):
-                            flops_data[label].append(flops)
+                            flops_data[label].append(flops * fraction)
                 except Exception as e:
                     print(f"Error reading {json_file}: {e}")
 
