@@ -1,6 +1,7 @@
 import os
 import json
 import argparse
+import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 from pathlib import Path
@@ -10,7 +11,7 @@ from typing import Dict, List
 def parse_args():
     parser = argparse.ArgumentParser(description="Plot metrics comparison from test results")
     parser.add_argument('-R', '--results_dir', type=str, required=True, help='Path to the directory containing experiment subfolders')
-    parser.add_argument('-P', '--plot_type', type=str, default='box', choices=['box', 'dot'], help='Type of plot to generate')
+    parser.add_argument('-P', '--plot_type', type=str, default='box', choices=['box', 'dot', 'bar'], help='Type of plot to generate')
     parser.add_argument('-O', '--output_path', type=str, default='flops_comparison_plot.png', help='Path to save the generated plot')
     parser.add_argument('-V', '--variable', type=str, default='flops_per_second', help='Default variable to plot from the JSON files')
 
@@ -105,6 +106,53 @@ def plot_dot(flops_data: Dict[str, List[float]], output_path: str, variable: str
     plt.close()
 
 
+def plot_bar(flops_data: Dict[str, List[float]], output_path: str, variable: str):
+    """
+    Plots the average value of the given metric with error bars indicating min and max values.
+    """
+    labels = list(flops_data.keys())
+    means = []
+    errors = []
+    possible_ylabel = {
+        'flops_per_second': 'FLOPs per Second',
+        'flops': 'FLOPs',
+        'test_f1': 'F1 Score',
+        'test_accuracy': 'Accuracy (%)',
+        'total_inference_time': 'Total Inference Time (s)',
+        'total_inference_co2': 'Total Inference CO2 (g)',
+        'total_inference_energy': 'Total Inference Energy (J)',
+
+    }
+
+    for label in labels:
+        values = flops_data[label]
+        if not values:
+            means.append(0)
+            errors.append((0, 0))
+            continue
+        avg = np.mean(values)
+        min_val = np.min(values)
+        max_val = np.max(values)
+        means.append(avg)
+        # Asymmetrical error bars: [lower error, upper error]
+        errors.append((avg - min_val, max_val - avg))
+
+    x = np.arange(len(labels))
+    mean_values = np.array(means)
+    lower_errors = [e[0] for e in errors]
+    upper_errors = [e[1] for e in errors]
+
+    plt.figure(figsize=(8, 6))
+    plt.bar(x, mean_values, yerr=[lower_errors, upper_errors], capsize=8, alpha=0.7)
+    plt.xticks(x, labels)
+    plt.ylabel(possible_ylabel[variable])
+    plt.grid(True, linestyle="--", alpha=0.5)
+    plt.tight_layout()
+    plt.savefig(os.path.join(output_path, f'{variable}_output_dot.eps'), format='eps', bbox_inches='tight')
+    plt.savefig(os.path.join(output_path, f'{variable}_output_dot.png'), format='png', bbox_inches='tight')
+    plt.show()
+
+
 def main():
     args = parse_args()
     flops_data = extract_flops_from_results(args.results_dir, args.variable)
@@ -113,6 +161,8 @@ def main():
         plot_box(flops_data, args.output_path, args.variable)
     elif args.plot_type == 'dot':
         plot_dot(flops_data, args.output_path, args.variable)
+    elif args.plot_type == 'bar':
+        plot_bar(flops_data, args.output_path, args.variable)
 
 
 if __name__ == '__main__':
