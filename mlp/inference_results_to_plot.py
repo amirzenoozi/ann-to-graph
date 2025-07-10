@@ -71,7 +71,7 @@ def plot_box(flops_data: Dict[str, List[float]], output_path: str, variable: str
     plt.ylabel(possible_ylabel[variable])
     plt.xlabel('Experiment Type')
     plt.grid(True)
-    plt.savefig(os.path.join(output_path, f'output_box.png'))
+    plt.savefig(os.path.join(output_path, f'{variable}_output_box.png'))
     plt.close()
 
 
@@ -97,7 +97,7 @@ def plot_dot(flops_data: Dict[str, List[float]], output_path: str, variable: str
     plt.ylabel(possible_ylabel[variable])
     plt.ylabel('Experiment Type')
     plt.grid(True)
-    plt.savefig(os.path.join(output_path, f'output_dot.png'))
+    plt.savefig(os.path.join(output_path, f'{variable}_output_dot.png'))
     plt.close()
 
 
