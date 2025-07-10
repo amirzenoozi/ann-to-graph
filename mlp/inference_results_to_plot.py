@@ -112,7 +112,8 @@ def plot_bar(flops_data: Dict[str, List[float]], output_path: str, variable: str
     """
     labels = list(flops_data.keys())
     means = []
-    errors = []
+    lower_errors = []
+    upper_errors = []
     possible_ylabel = {
         'flops_per_second': 'FLOPs per Second',
         'flops': 'FLOPs',
@@ -128,22 +129,24 @@ def plot_bar(flops_data: Dict[str, List[float]], output_path: str, variable: str
         values = flops_data[label]
         if not values:
             means.append(0)
-            errors.append((0, 0))
+            lower_errors.append(0)
+            upper_errors.append(0)
             continue
+
         avg = np.mean(values)
         min_val = np.min(values)
         max_val = np.max(values)
+
         means.append(avg)
-        # Asymmetrical error bars: [lower error, upper error]
-        errors.append((avg - min_val, max_val - avg))
+        lower = max(0, avg - min_val)
+        upper = max(0, max_val - avg)
+        lower_errors.append(lower)
+        upper_errors.append(upper)
 
     x = np.arange(len(labels))
-    mean_values = np.array(means)
-    lower_errors = [e[0] for e in errors]
-    upper_errors = [e[1] for e in errors]
 
     plt.figure(figsize=(8, 6))
-    plt.bar(x, mean_values, yerr=[lower_errors, upper_errors], capsize=8, alpha=0.7)
+    plt.bar(x, means, yerr=[lower_errors, upper_errors], capsize=8, alpha=0.7, edgecolor='black')
     plt.xticks(x, labels)
     plt.ylabel(possible_ylabel[variable])
     plt.grid(True, linestyle="--", alpha=0.5)
