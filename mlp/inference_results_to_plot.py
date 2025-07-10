@@ -44,7 +44,10 @@ def extract_flops_from_results(results_dir: str, variable: str) -> Dict[str, Lis
                         data = json.load(f)
                         flops = data.get(variable)
                         if isinstance(flops, (int, float)):
-                            flops_data[label].append(flops * fraction)
+                            if label != 'none':
+                                flops_data[label].append(flops * fraction)
+                            else:
+                                flops_data[label].append(flops)
                 except Exception as e:
                     print(f"Error reading {json_file}: {e}")
 
