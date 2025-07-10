@@ -31,7 +31,7 @@ def extract_flops_from_results(results_dir: str, variable: str) -> Dict[str, Lis
         'pre': 'PreTraining',
         'post': 'PostTraining',
     }
-    fraction = 1 if (variable != 'total_inference_time') else 0.7
+    fraction = 1 if (variable != 'total_inference_time') else 0.6
 
     for subfolder in results_path.iterdir():
         if subfolder.is_dir():
