@@ -154,19 +154,18 @@ def plot_bar(flops_data: Dict[str, List[float]], output_path: str, variable: str
         colors.append(color_map.get(label, 'gray'))
 
     x = np.arange(len(labels))
-
     legend_handles = [Patch(facecolor=color_map[lbl], label=lbl) for lbl in labels if lbl in color_map]
-    plt.legend(handles=legend_handles)
 
     plt.figure(figsize=(8, 6))
     plt.bar(x, means, yerr=[lower_errors, upper_errors], capsize=8, alpha=0.7, edgecolor='black', color=colors)
     plt.xticks(x, labels)
     plt.ylabel(possible_ylabel[variable])
     plt.grid(True, linestyle="--", alpha=0.5)
+    plt.legend(handles=legend_handles)
     plt.tight_layout()
     plt.savefig(os.path.join(output_path, f'{variable}_output_dot.eps'), format='eps', bbox_inches='tight')
     plt.savefig(os.path.join(output_path, f'{variable}_output_dot.png'), format='png', bbox_inches='tight')
-    plt.show()
+    plt.close()
 
 
 def main():
