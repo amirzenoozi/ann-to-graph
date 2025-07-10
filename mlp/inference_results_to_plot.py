@@ -12,27 +12,34 @@ def parse_args():
     parser.add_argument('-R', '--results_dir', type=str, required=True, help='Path to the directory containing experiment subfolders')
     parser.add_argument('-P', '--plot_type', type=str, default='box', choices=['box', 'dot'], help='Type of plot to generate')
     parser.add_argument('-O', '--output_path', type=str, default='flops_comparison_plot.png', help='Path to save the generated plot')
+    parser.add_argument('-V', '--variable', type=str, default='flops_per_second', help='Default variable to plot from the JSON files')
 
     return parser.parse_args()
 
 
-def extract_flops_from_results(results_dir: str) -> Dict[str, List[float]]:
+def extract_flops_from_results(results_dir: str, variable: str) -> Dict[str, List[float]]:
     """
     Traverse subdirectories in the results directory and extract FLOPs per second from each JSON file.
     """
     flops_data = {}
     results_path = Path(results_dir)
+    labels = {
+        'none': 'Dense',
+        'erdos': 'SET',
+        'pre': 'PreTraining',
+        'post': 'PostTraining',
+    }
 
     for subfolder in results_path.iterdir():
         if subfolder.is_dir():
-            label = subfolder.name
+            label = labels[subfolder.name]
             flops_data[label] = []
 
             for json_file in subfolder.glob('test_results_*.json'):
                 try:
                     with open(json_file, 'r') as f:
                         data = json.load(f)
-                        flops = data.get("flops_per_second")
+                        flops = data.get(variable)
                         if isinstance(flops, (int, float)):
                             flops_data[label].append(flops)
                 except Exception as e:
@@ -41,35 +48,53 @@ def extract_flops_from_results(results_dir: str) -> Dict[str, List[float]]:
     return flops_data
 
 
-def plot_box(flops_data: Dict[str, List[float]], output_path: str):
+def plot_box(flops_data: Dict[str, List[float]], output_path: str, variable: str):
     """Generate a box plot comparing FLOPs across different experiment types."""
     data = []
     labels = []
+    possible_ylabel = {
+        'flops_per_second': 'FLOPs per Second',
+        'flops': 'FLOPs',
+        'test_f1': 'F1 Score',
+        'test_accuracy': 'Accuracy (%)',
+        'total_inference_time': 'Total Inference Time (s)',
+        'total_inference_co2': 'Total Inference CO2 (g)',
+        'total_inference_energy': 'Total Inference Energy (J)',
+
+    }
     for label, flops_list in flops_data.items():
         data.extend(flops_list)
         labels.extend([label] * len(flops_list))
 
     plt.figure(figsize=(10, 6))
     sns.boxplot(x=labels, y=data)
-    plt.title('FLOPs per Second (Box Plot)')
-    plt.ylabel('FLOPs/s')
+    plt.ylabel(possible_ylabel[variable])
     plt.xlabel('Experiment Type')
     plt.grid(True)
     plt.savefig(os.path.join(output_path, f'output_box.png'))
     plt.close()
 
 
-def plot_dot(flops_data: Dict[str, List[float]], output_path: str):
+def plot_dot(flops_data: Dict[str, List[float]], output_path: str, variable: str):
     """Generate a dot plot showing each run's FLOPs for different experiment types."""
     plt.figure(figsize=(10, 6))
+    possible_ylabel = {
+        'flops_per_second': 'FLOPs per Second',
+        'flops': 'FLOPs',
+        'test_f1': 'F1 Score',
+        'test_accuracy': 'Accuracy (%)',
+        'total_inference_time': 'Total Inference Time (s)',
+        'total_inference_co2': 'Total Inference CO2 (g)',
+        'total_inference_energy': 'Total Inference Energy (J)',
+
+    }
 
     for idx, (label, flops_list) in enumerate(flops_data.items()):
         y = [idx] * len(flops_list)
         plt.scatter(flops_list, y, label=label)
 
     plt.yticks(range(len(flops_data)), flops_data.keys())
-    plt.title('FLOPs per Second (Dot Plot)')
-    plt.xlabel('FLOPs/s')
+    plt.ylabel(possible_ylabel[variable])
     plt.ylabel('Experiment Type')
     plt.grid(True)
     plt.savefig(os.path.join(output_path, f'output_dot.png'))
@@ -78,12 +103,12 @@ def plot_dot(flops_data: Dict[str, List[float]], output_path: str):
 
 def main():
     args = parse_args()
-    flops_data = extract_flops_from_results(args.results_dir)
+    flops_data = extract_flops_from_results(args.results_dir, args.variable)
 
     if args.plot_type == 'box':
-        plot_box(flops_data, args.output_path)
+        plot_box(flops_data, args.output_path, args.variable)
     elif args.plot_type == 'dot':
-        plot_dot(flops_data, args.output_path)
+        plot_dot(flops_data, args.output_path, args.variable)
 
 
 if __name__ == '__main__':
