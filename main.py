@@ -13,9 +13,6 @@ from yaspin import yaspin
 from pathlib import Path
 from timeit import default_timer as timer
 
-# Number of classes in the dataset (e.g., 10 for MNIST)
-output_size = 6
-
 
 def parse_args():
     desc = "Visualize the Neural Network Architecture from a PyTorch Model Checkpoint"
@@ -37,7 +34,7 @@ def main(args):
     print(f'Using device: {device}')
 
     print("Loading the Model and Dataset...")
-    _, _, input_size = dataset_utils.uci_dataset_loader(args.dataset, 32)
+    input_size, output_size = dataset_utils.return_dataset_shape(args.dataset)
     model = Main96MLP(input_size=input_size, num_classes=output_size, use_random_init=False).to(device)
 
     # Extract the parent directory and the file name
