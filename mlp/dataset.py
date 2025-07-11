@@ -55,11 +55,10 @@ def return_dataset_shape(dataset_id):
         tuple: Shape of the dataset (number of samples, number of features).
     """
     data_frame = ucimlrepo.fetch_ucirepo(id=dataset_id)
-    if dataset_id == 17:
-        X, y = handle_breast_cancer_wisconsin_diagnostic(data_frame)
-    if dataset_id == 33:
-        X, y = handle_dermatology_labels(data_frame)
-    return len(X.columns), len(y.columns)
+    x = data_frame.data.features
+    y = data_frame.data.targets.squeeze()
+
+    return len(x.columns), y.nunique().item()
 
 
 def uci_dataset_loader(dataset_id, batch_size=64, train_subset_size=None):
