@@ -14,28 +14,6 @@ def parse_args():
     return parser.parse_args()
 
 
-def compute_layer(node_id: int, architecture: list) -> str:
-    """
-    Determine the layer name for a given node_id based on the model architecture.
-
-    Args:
-        node_id (int): The ID of the node.
-        architecture (list): List representing number of neurons per layer (e.g., [34, 64, 32, 6]).
-
-    Returns:
-        str: Layer name (e.g., 'input', 'hidden1', 'output').
-    """
-    layer_names = ['input'] + [f'hidden{i + 1}' for i in range(len(architecture) - 2)] + ['output']
-    boundaries = [0]
-    for size in architecture:
-        boundaries.append(boundaries[-1] + size)
-
-    for i in range(len(layer_names)):
-        if boundaries[i] <= node_id < boundaries[i + 1]:
-            return layer_names[i]
-    return 'unknown'
-
-
 def analyze_graph(G: nx.DiGraph, architecture: list):
     node_metrics = {}
     layer_metrics = defaultdict(lambda: {
@@ -51,7 +29,7 @@ def analyze_graph(G: nx.DiGraph, architecture: list):
     clustering = nx.clustering(G.to_undirected(), weight='weight')
 
     for u, v, data in G.edges(data=True):
-        layer = compute_layer(u, architecture)
+        layer = mx.compute_layer(u, architecture)
         weight = data.get("weight", 0)
         if weight > 0:
             layer_metrics[layer]['positive_edges'] += 1
@@ -71,7 +49,7 @@ def analyze_graph(G: nx.DiGraph, architecture: list):
             'clustering': clust
         }
 
-        layer = compute_layer(node, architecture)
+        layer = mx.compute_layer(node, architecture)
         layer_metrics[layer]['in_degree'].append(in_deg)
         layer_metrics[layer]['out_degree'].append(out_deg)
         layer_metrics[layer]['pagerank'].append(pr)
