@@ -56,7 +56,7 @@ def return_dataset_shape(dataset_id):
     """
     data_frame = ucimlrepo.fetch_ucirepo(id=dataset_id)
     x = data_frame.data.features
-    y = data_frame.data.targets.squeeze()
+    y = data_frame.data.targets
 
     return len(x.columns), y.nunique().item()
 
