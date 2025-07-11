@@ -6,9 +6,7 @@ import platform
 import torch
 import json
 import time
-import ucimlrepo
 
-import pandas as pd
 import torch.nn as nn
 import torch.optim as optim
 import matplotlib.pyplot as plt
@@ -18,8 +16,6 @@ import mlp.dataset as dataset_utils
 from codecarbon import EmissionsTracker
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
 from torch.utils.data import DataLoader, TensorDataset
 from torch.multiprocessing import freeze_support
@@ -33,7 +29,6 @@ torch.manual_seed(random_seed)
 # torch.manual_seed(42)
 
 # Hyperparameters
-output_size = 6  # Number of classes in the dataset (e.g., 10 for MNIST)
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 has_pyrapl = False
 
@@ -198,7 +193,8 @@ def main(args):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
 
-    train_loader, test_loader, input_size = dataset_utils.uci_dataset_loader(args.dataset, args.batch_size, train_subset_size=None if (args.samples == 0) else args.samples)
+    train_loader, test_loader, _ = dataset_utils.uci_dataset_loader(args.dataset, args.batch_size, train_subset_size=None if (args.samples == 0) else args.samples)
+    input_size, output_size = dataset_utils.return_dataset_shape(args.dataset)
 
     # Initialize the model, loss function, and optimizer
     model = Main96MLP(input_size, output_size, args.random_init).to(device)
