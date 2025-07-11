@@ -12,11 +12,20 @@ def parse_args():
     return parser.parse_args()
 
 
-def compute_edge_overlap(G1, G2):
+def compute_edge_overlap(G1, G2, architecture):
     edges_1 = set(G1.edges())
     edges_2 = set(G2.edges())
     intersection = edges_1 & edges_2
     union = edges_1 | edges_2
+
+    layerwise_common = {}
+    for src, dst in intersection:
+        src_layer = mx.compute_layer(src, architecture)
+        dst_layer = mx.compute_layer(dst, architecture)
+        if src_layer == 'unknown' or dst_layer == 'unknown':
+            continue
+        key = f"{src_layer}->{dst_layer}"
+        layerwise_common[key] = layerwise_common.get(key, 0) + 1
 
     return {
         "total_edges_first_epoch": len(edges_1),
@@ -30,6 +39,7 @@ def compute_edge_overlap(G1, G2):
 
 def main():
     args = parse_args()
+    model_architecture = [34, 64, 32, 6]
     first_epoch_adj_list = scripts.json_importer(args.first_epoch)
     second_epoch_adj_list = scripts.json_importer(args.second_epoch)
 
@@ -37,7 +47,7 @@ def main():
     G2 = mx.build_graph_from_adj_list(second_epoch_adj_list)
 
     # Compute edge overlap
-    results = compute_edge_overlap(G1, G2)
+    results = compute_edge_overlap(G1, G2, model_architecture)
     results["first_model"] = args.first_epoch
     results["second_model"] = args.second_epoch
 
