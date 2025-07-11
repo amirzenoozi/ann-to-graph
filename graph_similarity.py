@@ -12,16 +12,20 @@ def parse_args():
     return parser.parse_args()
 
 
-def graph_jaccard_similarity(G1, G2):
+def compute_edge_overlap(G1, G2):
     edges_1 = set(G1.edges())
     edges_2 = set(G2.edges())
-    intersection = len(edges_1 & edges_2)
-    union = len(edges_1 | edges_2)
-    return intersection / union if union > 0 else 0.0
+    intersection = edges_1 & edges_2
+    union = edges_1 | edges_2
 
-
-def graph_edge_difference(G1, G2):
-    return list(set(G1.edges()) ^ set(G2.edges()))
+    return {
+        "total_edges_first_epoch": len(edges_1),
+        "total_edges_second_epoch": len(edges_2),
+        "common_edges": len(intersection),
+        "union_edges": len(union),
+        "jaccard_similarity": round(len(intersection) / len(union), 4) if union else 0.0,
+        "differing_edges": list(edges_1 ^ edges_2)
+    }
 
 
 def main():
@@ -32,18 +36,17 @@ def main():
     G1 = mx.build_graph_from_adj_list(first_epoch_adj_list)
     G2 = mx.build_graph_from_adj_list(second_epoch_adj_list)
 
-    jaccard = graph_jaccard_similarity(G1, G2)
-    diff_edges = graph_edge_difference(G1, G2)
+    # Compute edge overlap
+    results = compute_edge_overlap(G1, G2)
+    results["first_model"] = args.first_epoch
+    results["second_model"] = args.second_epoch
 
-    print(f"🔁 Jaccard Similarity (Edge-level): {jaccard:.4f}")
-    print(f"⚠️ Differing Edges: {len(diff_edges)}")
+    print("\n✅ Graph Edge Similarity Summary:")
+    for k, v in results.items():
+        if k != "differing_edges":
+            print(f"{k}: {v}")
 
-    results = {
-        "first_model": str(args.first_epoch),
-        "second_model": str(args.second_epoch),
-        "jaccard_similarity": jaccard,
-        "differing_edges": diff_edges
-    }
+    # Save result
     scripts.json_exporter(results, "graph_similarity_results.json")
 
 if __name__ == '__main__':
