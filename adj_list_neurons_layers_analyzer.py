@@ -71,7 +71,7 @@ def analyze_graph(G: nx.DiGraph, architecture: list):
             'clustering': clust
         }
 
-        layer = compute_layer(node)
+        layer = compute_layer(node, architecture)
         layer_metrics[layer]['in_degree'].append(in_deg)
         layer_metrics[layer]['out_degree'].append(out_deg)
         layer_metrics[layer]['pagerank'].append(pr)
