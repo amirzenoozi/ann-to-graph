@@ -65,6 +65,7 @@ def parse_args():
     parser.add_argument('-F', '--set_fraction', type=float, default=0.2, help='The Fraction of weight replacement in the SET method: Default is 0.2')
     parser.add_argument('-Y', '--dtype', type=str, default='float32', choices=['float32', 'float16', 'bfloat16', 'int8'], help='Set model weight dtype at test time (float32 or float16)')
     parser.add_argument('-R', '--random_init', type=bool, default=False, help='Use random initialization for the model weights: Default is False')
+    parser.add_argument('-Q', '--samples', type=int, default=0, help='Dataset Total Samples')
 
     return parser.parse_args()
 
@@ -197,7 +198,7 @@ def main(args):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
 
-    train_loader, test_loader, input_size = dataset_utils.uci_dataset_loader(args.dataset, args.batch_size)
+    train_loader, test_loader, input_size = dataset_utils.uci_dataset_loader(args.dataset, args.batch_size, train_subset_size=None if (args.samples == 0) else args.samples)
 
     # Initialize the model, loss function, and optimizer
     model = Main96MLP(input_size, output_size, args.random_init).to(device)
