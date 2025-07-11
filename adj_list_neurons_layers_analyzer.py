@@ -4,11 +4,13 @@ import matrix as mx
 import scripts
 from pathlib import Path
 from collections import defaultdict
+import mlp.dataset as dataset
 
 def parse_args():
     desc = "Analyze adjacency list for node, layer, and graph metrics."
     parser = argparse.ArgumentParser(description=desc)
     parser.add_argument("-P", "--path", required=True, help="Path to the adjacency list JSON file")
+    parser.add_argument('-D', '--dataset', type=int, default='33', help='Dataset ID for UCI ML Repository')
     parser.add_argument("--save", action="store_true", help="Flag to save metrics to file")
 
     return parser.parse_args()
@@ -97,7 +99,8 @@ def main():
 
     adj_list = scripts.json_importer(Path(args.path))
     G = mx.build_graph_from_adj_list(adj_list)
-    model_architecture = [34, 64, 32, 6]
+    input_size, output_size = dataset.return_dataset_shape(args.dataset)
+    model_architecture = [input_size, 64, 32, output_size] # It's for Model96MLP
 
     node_metrics, layer_metrics = analyze_graph(G, model_architecture)
     graph_metrics = compute_graph_metrics(G)

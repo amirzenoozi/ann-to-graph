@@ -1,6 +1,7 @@
 import argparse
 import pathlib
 import scripts
+import mlp.dataset as dataset
 import matrix as mx
 
 def parse_args():
@@ -8,6 +9,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description=desc)
     parser.add_argument('-F', '--first_epoch', type=pathlib.Path, default='', required=True, help="Path To first epoch Adj list .json file")
     parser.add_argument('-S', '--second_epoch', type=pathlib.Path, default='', required=True, help="Path To second epoch Adj list .json file")
+    parser.add_argument('-D', '--dataset', type=int, default='33', help='Dataset ID for UCI ML Repository')
 
     return parser.parse_args()
 
@@ -33,13 +35,15 @@ def compute_edge_overlap(G1, G2, architecture):
         "common_edges": len(intersection),
         "union_edges": len(union),
         "jaccard_similarity": round(len(intersection) / len(union), 4) if union else 0.0,
-        "differing_edges": list(edges_1 ^ edges_2)
+        "differing_edges": list(edges_1 ^ edges_2),
+        "layerwise_common_edges": layerwise_common
     }
 
 
 def main():
     args = parse_args()
-    model_architecture = [34, 64, 32, 6]
+    input_size, output_size = dataset.return_dataset_shape(args.dataset)
+    model_architecture = [input_size, 64, 32, output_size] # It's for Model96MLP
     first_epoch_adj_list = scripts.json_importer(args.first_epoch)
     second_epoch_adj_list = scripts.json_importer(args.second_epoch)
 

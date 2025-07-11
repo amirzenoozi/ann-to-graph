@@ -46,6 +46,22 @@ def handle_dermatology_labels(data_frame):
     return x, y
 
 
+def return_dataset_shape(dataset_id):
+    """
+    Return the shape of the dataset based on its ID.
+    Args:
+        dataset_id (int): Dataset ID for UCI ML Repository.
+    Returns:
+        tuple: Shape of the dataset (number of samples, number of features).
+    """
+    data_frame = ucimlrepo.fetch_ucirepo(id=dataset_id)
+    if dataset_id == 17:
+        X, y = handle_breast_cancer_wisconsin_diagnostic(data_frame)
+    if dataset_id == 33:
+        X, y = handle_dermatology_labels(data_frame)
+    return len(X.columns), len(y.columns)
+
+
 def uci_dataset_loader(dataset_id, batch_size=64, train_subset_size=None):
     """
     Load dataset from a CSV file and return a DataLoader.
