@@ -28,6 +28,18 @@ def json_exporter(data, filename):
         json.dump(data, file, indent=4)
 
 
+def json_importer(filename):
+    """
+    Import data from a JSON file.
+    Args:
+        filename: str: The name of the file to read from.
+    Returns:
+        dict: The data read from the file.
+    """
+    with open(filename, 'r') as file:
+        return json.load(file)
+
+
 def write_all_epochs_to_csv(file_name, pth_file, sorted_values):
     """
     Write one metric values for all epochs to a CSV file.
@@ -42,7 +54,6 @@ def write_all_epochs_to_csv(file_name, pth_file, sorted_values):
     with open(file_name, mode='a', newline='') as file:
         writer = csv.writer(file)
         writer.writerow([pth_file] + sorted_values)
-
 
 def excel_column_letter_to_number(column_letter):
     column_letter = column_letter.upper()  # Ensure the column letter is in uppercase
