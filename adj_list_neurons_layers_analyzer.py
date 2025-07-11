@@ -1,36 +1,42 @@
-import json
 import argparse
 import networkx as nx
 import matrix as mx
+import scripts
 from pathlib import Path
-from typing import Dict, Any
 from collections import defaultdict
 
+def parse_args():
+    desc = "Analyze adjacency list for node, layer, and graph metrics."
+    parser = argparse.ArgumentParser(description=desc)
+    parser.add_argument("-P", "--path", required=True, help="Path to the adjacency list JSON file")
+    parser.add_argument("--save", action="store_true", help="Flag to save metrics to file")
 
-def load_adj_list(path: Path) -> dict:
-    with open(path, 'r') as f:
-        return json.load(f)
-
-
-def compute_layer(node_id):
-    if 0 <= node_id < 34:
-        return 'input'
-    elif 34 <= node_id < 98:
-        return 'hidden1'
-    elif 98 <= node_id < 130:
-        return 'hidden2'
-    else:
-        return 'output'
+    return parser.parse_args()
 
 
-def save_metrics(path: Path, metrics: Dict[str, Any]) -> None:
-    out_path = path.with_suffix('.metrics.json')
-    with open(out_path, 'w') as f:
-        json.dump(metrics, f, indent=4)
-    print(f"✅ Saved metrics to {out_path}")
+def compute_layer(node_id: int, architecture: list) -> str:
+    """
+    Determine the layer name for a given node_id based on the model architecture.
+
+    Args:
+        node_id (int): The ID of the node.
+        architecture (list): List representing number of neurons per layer (e.g., [34, 64, 32, 6]).
+
+    Returns:
+        str: Layer name (e.g., 'input', 'hidden1', 'output').
+    """
+    layer_names = ['input'] + [f'hidden{i + 1}' for i in range(len(architecture) - 2)] + ['output']
+    boundaries = [0]
+    for size in architecture:
+        boundaries.append(boundaries[-1] + size)
+
+    for i in range(len(layer_names)):
+        if boundaries[i] <= node_id < boundaries[i + 1]:
+            return layer_names[i]
+    return 'unknown'
 
 
-def analyze_graph(G: nx.DiGraph):
+def analyze_graph(G: nx.DiGraph, architecture: list):
     node_metrics = {}
     layer_metrics = defaultdict(lambda: {
         'in_degree': [],
@@ -45,7 +51,7 @@ def analyze_graph(G: nx.DiGraph):
     clustering = nx.clustering(G.to_undirected(), weight='weight')
 
     for u, v, data in G.edges(data=True):
-        layer = compute_layer(u)
+        layer = compute_layer(u, architecture)
         weight = data.get("weight", 0)
         if weight > 0:
             layer_metrics[layer]['positive_edges'] += 1
@@ -109,15 +115,13 @@ def compute_graph_metrics(G: nx.DiGraph) -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Analyze adjacency list for node, layer, and graph metrics.")
-    parser.add_argument("-P", "--path", required=True, help="Path to the adjacency list JSON file")
-    parser.add_argument("--save", action="store_true", help="Flag to save metrics to file")
-    args = parser.parse_args()
+    args = parse_args()
 
-    adj_list = load_adj_list(Path(args.path))
+    adj_list = scripts.json_importer(Path(args.path))
     G = mx.build_graph_from_adj_list(adj_list)
+    model_architecture = [34, 64, 32, 6]
 
-    node_metrics, layer_metrics = analyze_graph(G)
+    node_metrics, layer_metrics = analyze_graph(G, model_architecture)
     graph_metrics = compute_graph_metrics(G)
 
     print("\n📊 Graph-level Metrics:")
@@ -140,7 +144,9 @@ def main():
             'layerwise_metrics': layer_metrics,
             'node_metrics': node_metrics
         }
-        save_metrics(Path(args.path), results)
+        out_path = Path(args.path).with_suffix('.metrics.json')
+        scripts.json_exporter(results, out_path)
+        print(f"✅ Saved metrics to {out_path}")
 
 
 if __name__ == '__main__':
