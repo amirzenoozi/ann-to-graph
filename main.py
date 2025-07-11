@@ -35,7 +35,7 @@ def main(args):
 
     print("Loading the Model and Dataset...")
     input_size, output_size = dataset_utils.return_dataset_shape(args.dataset)
-    model = Main96MLP(input_size=input_size, num_classes=output_size, use_random_init=False).to(device)
+    model = Main9000MLP(input_size=input_size, num_classes=output_size, use_random_init=False).to(device)
 
     # Extract the parent directory and the file name
     print("Retrieving the Model Checkpoint...")
