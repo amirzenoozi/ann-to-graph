@@ -9,6 +9,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description=desc)
     parser.add_argument('-F', '--first_epoch', type=pathlib.Path, default='', required=True, help="Path To first epoch Adj list .json file")
     parser.add_argument('-S', '--second_epoch', type=pathlib.Path, default='', required=True, help="Path To second epoch Adj list .json file")
+    parser.add_argument('-O', '--output', type=pathlib.Path, default='graph_similarity_results.json', help="Path to save the results .json file")
     parser.add_argument('-D', '--dataset', type=int, default='33', help='Dataset ID for UCI ML Repository')
 
     return parser.parse_args()
@@ -61,7 +62,7 @@ def main():
             print(f"{k}: {v}")
 
     # Save result
-    scripts.json_exporter(results, "graph_similarity_results.json")
+    scripts.json_exporter(results, args.output)
 
 if __name__ == '__main__':
     main()
