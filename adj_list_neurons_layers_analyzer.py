@@ -27,7 +27,7 @@ def analyze_graph(G: nx.DiGraph, architecture: list):
         'negative_edges': 0
     })
 
-    pagerank = nx.pagerank(G, weight='weight')
+    pagerank = nx.pagerank(G, weight='weight', max_iter=500, tol=1e-4)
     clustering = nx.clustering(G.to_undirected(), weight='weight')
 
     for u, v, data in G.edges(data=True):
