@@ -27,7 +27,10 @@ def analyze_graph(G: nx.DiGraph, architecture: list):
         'negative_edges': 0
     })
 
-    pagerank = nx.pagerank(G, weight='weight', max_iter=500, tol=1e-4)
+    try:
+        pagerank = nx.pagerank(G, weight='weight', max_iter=500, tol=1e-4)
+    except nx.PowerIterationFailedConvergence:
+        pagerank = {n: 1 / G.number_of_nodes() for n in G.nodes()}
     clustering = nx.clustering(G.to_undirected(), weight='weight')
 
     for u, v, data in G.edges(data=True):
@@ -57,17 +60,27 @@ def analyze_graph(G: nx.DiGraph, architecture: list):
         layer_metrics[layer]['pagerank'].append(pr)
         layer_metrics[layer]['clustering'].append(clust)
 
-    # Aggregate layer metrics
+        # Aggregate layer metrics
     layer_summary = {}
     for layer, metrics in layer_metrics.items():
-        layer_summary[layer] = {
-            'avg_in_degree': round(sum(metrics['in_degree']) / len(metrics['in_degree']), 4),
-            'avg_out_degree': round(sum(metrics['out_degree']) / len(metrics['out_degree']), 4),
-            'avg_pagerank': round(sum(metrics['pagerank']) / len(metrics['pagerank']), 6),
-            'avg_clustering': round(sum(metrics['clustering']) / len(metrics['clustering']), 6),
-            'num_positive_edges': metrics['positive_edges'],
-            'num_negative_edges': metrics['negative_edges'],
-        }
+        if len(metrics['in_degree']) > 0:
+            layer_summary[layer] = {
+                'avg_in_degree': round(sum(metrics['in_degree']) / len(metrics['in_degree']), 4),
+                'avg_out_degree': round(sum(metrics['out_degree']) / len(metrics['out_degree']), 4),
+                'avg_pagerank': round(sum(metrics['pagerank']) / len(metrics['pagerank']), 6),
+                'avg_clustering': round(sum(metrics['clustering']) / len(metrics['clustering']), 6),
+                'num_positive_edges': metrics['positive_edges'],
+                'num_negative_edges': metrics['negative_edges'],
+            }
+        else:
+            layer_summary[layer] = {
+                'avg_in_degree': 0.0,
+                'avg_out_degree': 0.0,
+                'avg_pagerank': 0.0,
+                'avg_clustering': 0.0,
+                'num_positive_edges': metrics['positive_edges'],
+                'num_negative_edges': metrics['negative_edges'],
+            }
 
     return node_metrics, layer_summary
 
