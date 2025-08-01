@@ -222,6 +222,7 @@ def main(args):
         'manual': 'SetMethod',
         'erdos': 'ErdosRenyi',
         'after': 'PostTraining',
+        'l1-erdos': 'L1WithSET',
     }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
     target_folder_name = f'Dataset-UCI-{args.dataset}__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
