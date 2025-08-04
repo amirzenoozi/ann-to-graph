@@ -44,7 +44,7 @@ def compute_edge_overlap(G1, G2, architecture):
 def main():
     args = parse_args()
     input_size, output_size = dataset.return_dataset_shape(args.dataset)
-    model_architecture = [input_size, 64, 32, output_size] # It's for Model96MLP
+    model_architecture = [input_size, 4000, 1000, 4000, output_size] # It's for Model96MLP
     first_epoch_adj_list = scripts.json_importer(args.first_epoch)
     second_epoch_adj_list = scripts.json_importer(args.second_epoch)
 
