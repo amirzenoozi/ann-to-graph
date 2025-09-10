@@ -412,7 +412,6 @@ def main(args):
 
         for inputs, labels in train_loader:
             inputs, labels = inputs.to(device), labels.to(device)
-            inputs = inputs.view(-1, input_size[args.dataset])
             optimizer.zero_grad()
             outputs = model(inputs)
             loss = criterion(outputs, labels)
@@ -467,7 +466,6 @@ def main(args):
 
         for inputs, labels in val_loader:
             inputs, labels = inputs.to(device), labels.to(device)
-            inputs = inputs.view(-1, input_size[args.dataset])
 
             # Measure FLOPs for the forward pass
             flops = count_flops(model, inputs)
