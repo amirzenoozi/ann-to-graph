@@ -305,10 +305,10 @@ def main(args):
 
     # Initialize the model, loss function, and optimizer
     input_size = {
-        'mnist': 28 * 28,
-        'fmnist': 28 * 28,
-        'emnist': 28 * 28,
-        'cifar10': 32 * 32 * 3,
+        'mnist': 1,
+        'fmnist': 1,
+        'emnist': 1,
+        'cifar10': 3,
     }
     hidden_size = 16
     output_size = {
