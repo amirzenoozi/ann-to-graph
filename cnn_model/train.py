@@ -271,17 +271,10 @@ def main(args):
     print(f'Using device: {device}')
 
     # Load dataset
-    if args.dataset != 'cifar10':
-        transform = transforms.Compose([
-            transforms.Grayscale(num_output_channels=1),
-            transforms.ToTensor(),
-            transforms.Normalize((0.5,), (0.5,))
-        ])
-    else:
-        transform = transforms.Compose([
-            transforms.ToTensor(),
-            transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
-        ])
+    transform = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
+    ])
 
     if args.dataset == 'mnist':
         dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
