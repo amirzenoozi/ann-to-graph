@@ -56,11 +56,11 @@ class ConvSparseMLP(nn.Module):
         # Custom classifier (you can modify hidden_size as you like)
         self.fc1 = nn.Linear(flatten_size, hidden_size)
         self.relu_fc1 = nn.ReLU()
-        self.dropout1 = nn.Dropout(0.5)
+        self.dropout1 = nn.Dropout()
 
         self.fc2 = nn.Linear(hidden_size, hidden_size)
         self.relu_fc2 = nn.ReLU()
-        self.dropout2 = nn.Dropout(0.5)
+        self.dropout2 = nn.Dropout()
 
         self.fc3 = nn.Linear(hidden_size, output_size)
 

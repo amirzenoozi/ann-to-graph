@@ -306,7 +306,7 @@ def main(args):
         'emnist': 1,
         'cifar10': 3,
     }
-    hidden_size = 16
+    hidden_size = 4096
     output_size = {
         'mnist': 10,
         'fmnist': 10,
