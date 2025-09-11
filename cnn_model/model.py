@@ -46,7 +46,7 @@ class ConvSparseMLP(nn.Module):
         self.relu5_2 = nn.ReLU()
         self.conv5_3 = nn.Conv2d(512, 512, kernel_size=3, padding=1)
         self.relu5_3 = nn.ReLU()
-        self.pool5 = nn.MaxPool2d(2, 2)  # 2 -> 1 (for 32×32 input)
+        self.pool5 = nn.AdaptiveAvgPool2d((1, 1))  # 2 -> 1 (for 32×32 input)
 
         # Compute flatten size dynamically
         with torch.no_grad():
