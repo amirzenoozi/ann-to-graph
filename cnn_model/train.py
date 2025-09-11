@@ -271,13 +271,26 @@ def main(args):
     print(f'Using device: {device}')
 
     # Load dataset
-    transform = transforms.Compose([
-        transforms.RandomCrop(32, padding=4),
-        transforms.RandomHorizontalFlip(),
-        transforms.ToTensor(),
-        transforms.Normalize((0.4914, 0.4822, 0.4465),
-                             (0.2023, 0.1994, 0.2010))
-    ])
+    if args.dataset == 'cifar10':
+        transform = transforms.Compose([
+            transforms.RandomCrop(32, padding=4),
+            transforms.RandomHorizontalFlip(),
+            transforms.ToTensor(),
+            transforms.Normalize((0.4914, 0.4822, 0.4465),
+                                 (0.2023, 0.1994, 0.2010))
+        ])
+    elif args.dataset in ['emnist', 'emnist_class']:
+        transform = transforms.Compose([
+            transforms.RandomRotation(0),  # ensures no weird rotations
+            transforms.ToTensor(),
+            transforms.Lambda(lambda x: x.transpose(1, 2)),  # transpose to correct orientation
+            transforms.Normalize((0.5,), (0.5,))  # grayscale mean & std
+        ])
+    else:
+        transform = transforms.Compose([
+            transforms.ToTensor(),
+            transforms.Normalize((0.5,), (0.5,))  # grayscale mean & std
+        ])
 
     if args.dataset == 'mnist':
         dataset = datasets.MNIST(root=args.data_dir, train=True, download=True, transform=transform)
@@ -285,7 +298,8 @@ def main(args):
         dataset = datasets.FashionMNIST(root=args.data_dir, train=True, download=True, transform=transform)
     elif args.dataset == 'emnist':
         dataset = datasets.EMNIST(root=args.data_dir, split='balanced', train=True, download=True, transform=transform)
-        # dataset = datasets.EMNIST(root=args.data_dir, split='byclass', train=True, download=True, transform=transform)
+    elif args.dataset == 'emnist_class':
+        dataset = datasets.EMNIST(root=args.data_dir, split='byclass', train=True, download=True, transform=transform)
     elif args.dataset == 'cifar10':
         dataset = datasets.CIFAR10(root=args.data_dir, train=True, download=True, transform=transform)
 
@@ -304,13 +318,15 @@ def main(args):
         'mnist': 1,
         'fmnist': 1,
         'emnist': 1,
+        'emnist_class': 1,
         'cifar10': 3,
     }
-    hidden_size = 4096
+    hidden_size = 512
     output_size = {
         'mnist': 10,
         'fmnist': 10,
         'emnist': 47,
+        'emnist_class': 62,
         'cifar10': 10,
     }
     model = ConvSparseMLP(input_size[args.dataset], hidden_size, output_size[args.dataset]).to(device)
@@ -329,8 +345,8 @@ def main(args):
     # return False
 
     criterion = nn.CrossEntropyLoss()
-    optimizer = optim.SGD(model.parameters(), lr=args.learning_rate, momentum=0.9, weight_decay=5e-4)
-    scheduler = optim.lr_scheduler.MultiStepLR(optimizer, milestones=[100, 150], gamma=0.1)
+    optimizer = optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-4)
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
 
     # Directory to save model checkpoints
     checkpoint_dir = args.model_dir
