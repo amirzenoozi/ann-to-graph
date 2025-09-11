@@ -330,6 +330,7 @@ def main(args):
 
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.SGD(model.parameters(), lr=args.learning_rate, momentum=0.9, weight_decay=5e-4)
+    scheduler = optim.lr_scheduler.MultiStepLR(optimizer, milestones=[100, 150], gamma=0.1)
 
     # Directory to save model checkpoints
     checkpoint_dir = args.model_dir
@@ -500,6 +501,9 @@ def main(args):
         val_recalls.append(val_recall)
         val_f1 = f1_score(all_labels_val, all_predictions_val, average='macro')
         val_f1s.append(val_f1)
+
+        # Update the learning rate scheduler
+        scheduler.step()
 
         # Calculate the epoch training duration
         epoch_end_time = time.time()
