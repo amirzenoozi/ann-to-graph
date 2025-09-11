@@ -503,7 +503,7 @@ def main(args):
         val_f1s.append(val_f1)
 
         # Update the learning rate scheduler
-        scheduler.step()
+        scheduler.step(epoch=epoch)
 
         # Calculate the epoch training duration
         epoch_end_time = time.time()
