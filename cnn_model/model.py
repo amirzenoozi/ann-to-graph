@@ -4,7 +4,7 @@ import torch.nn as nn
 
 # Define the MLP model
 class ConvSparseMLP(nn.Module):
-    def __init__(self, input_channels=3, hidden_size=512, output_size=10, img_size=32):
+    def __init__(self, input_channels=3, hidden_size=512, output_size=10, img_size=28):
         super(ConvSparseMLP, self).__init__()
 
         # Block 1
