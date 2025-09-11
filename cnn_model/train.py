@@ -617,7 +617,6 @@ def main(args):
     with torch.no_grad():  # No need to calculate gradients during testing
         for inputs, labels in test_loader:
             inputs, labels = inputs.to(device), labels.to(device)
-            inputs = inputs.view(-1, input_size[args.dataset])
 
             # Measure FLOPs for the forward pass
             flops = count_flops(test_model, inputs)
