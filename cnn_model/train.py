@@ -430,7 +430,7 @@ def main(args):
 
         # Calculate current sparsity level based on schedule
         if args.pruning_type == 'manual' or args.pruning_type == 'erdos':
-            modify_weights_mocanu(model, args.sparsity, 0.2, args.layer_wise)
+            modify_weights_mocanu(model, args.sparsity, 0.2, False)
 
         total_loss = 0
         correct_train = 0
