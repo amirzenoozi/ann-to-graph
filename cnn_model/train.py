@@ -329,7 +329,14 @@ def main(args):
         'emnist_class': 62,
         'cifar10': 10,
     }
-    model = ConvSparseMLP(input_size[args.dataset], hidden_size, output_size[args.dataset]).to(device)
+    img_size = {
+        'mnist': 28,
+        'fmnist': 28,
+        'emnist': 28,
+        'emnist_class': 28,
+        'cifar10': 32,
+    }
+    model = ConvSparseMLP(input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
@@ -601,7 +608,7 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = ConvSparseMLP(input_size[args.dataset], hidden_size, output_size[args.dataset]).to(device)
+    test_model = ConvSparseMLP(input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
     #     try:
     #         print("Loading the best model")
