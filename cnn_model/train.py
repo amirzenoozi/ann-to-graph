@@ -445,7 +445,7 @@ def main(args):
             loss = criterion(outputs, labels)
             loss.backward()
             optimizer.step()
-            total_loss += loss.item()
+            total_loss += loss.item() * inputs.size(0)
 
             # Measure FLOPs for the forward pass
             flops = count_flops(model, inputs)
@@ -469,7 +469,7 @@ def main(args):
         total_training_co2 += training_tracker.stop()
         total_training_energy += measurement.total_energy
 
-        avg_train_loss = total_loss / train_loader
+        avg_train_loss = total_loss / total_train
         train_losses.append(avg_train_loss)
 
         train_accuracy = 100 * correct_train / total_train
@@ -501,7 +501,7 @@ def main(args):
 
             outputs = model(inputs)
             loss = criterion(outputs, labels)
-            val_loss += loss.item()
+            val_loss += loss.item() * inputs.size(0)
 
             _, predicted = torch.max(outputs.data, 1)
             total_val += labels.size(0)
@@ -511,7 +511,7 @@ def main(args):
             all_labels_val.extend(labels.cpu().numpy())
             all_predictions_val.extend(predicted.cpu().numpy())
 
-        avg_val_loss = val_loss / val_loader
+        avg_val_loss = val_loss / total_val
         val_losses.append(avg_val_loss)
         val_flps.append(epoch_val_flops)
 
@@ -527,7 +527,10 @@ def main(args):
         val_f1s.append(val_f1)
 
         # Update the learning rate scheduler
-        scheduler.step()
+        if isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
+            scheduler.step(avg_val_loss)
+        else:
+            scheduler.step()
 
         # Calculate the epoch training duration
         epoch_end_time = time.time()
