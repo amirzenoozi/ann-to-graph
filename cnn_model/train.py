@@ -36,7 +36,7 @@ def parse_args():
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
-    parser.add_argument('-K', '--dataset', type=str, default='mnist', help='Choose DataSet Name', choices=['mnist', 'fmnist', 'emnist', 'cifar10'])
+    parser.add_argument('-K', '--dataset', type=str, default='mnist', help='Choose DataSet Name', choices=['mnist', 'fmnist', 'emnist', 'cifar10', 'emnist_class'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-W', '--layer_wise', type=int, default=0, help='Apply pruning layer-wise: Default is 0', choices=[0, 1])
