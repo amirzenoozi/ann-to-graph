@@ -469,7 +469,7 @@ def main(args):
         total_training_co2 += training_tracker.stop()
         total_training_energy += measurement.total_energy
 
-        avg_train_loss = total_loss / len(train_loader)
+        avg_train_loss = total_loss / train_loader
         train_losses.append(avg_train_loss)
 
         train_accuracy = 100 * correct_train / total_train
@@ -511,7 +511,7 @@ def main(args):
             all_labels_val.extend(labels.cpu().numpy())
             all_predictions_val.extend(predicted.cpu().numpy())
 
-        avg_val_loss = val_loss / len(val_loader)
+        avg_val_loss = val_loss / val_loader
         val_losses.append(avg_val_loss)
         val_flps.append(epoch_val_flops)
 
@@ -527,7 +527,7 @@ def main(args):
         val_f1s.append(val_f1)
 
         # Update the learning rate scheduler
-        scheduler.step(epoch=epoch)
+        scheduler.step()
 
         # Calculate the epoch training duration
         epoch_end_time = time.time()
