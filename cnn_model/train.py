@@ -362,6 +362,7 @@ def main(args):
         'mnist': 'MNIST',
         'fmnist': 'FashionMNIST',
         'emnist': 'EMNIST',
+        'emnist_class': 'EMNISTByClass',
         'cifar10': 'CIFAR10',
     }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
