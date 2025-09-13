@@ -286,7 +286,7 @@ def main(args):
     elif args.dataset in ['emnist', 'emnist_class']:
         transform = transforms.Compose([
             transforms.Grayscale(num_output_channels=3),
-            transforms.RandomRotation(0),  # ensures no weird rotations
+            transforms.RandomRotation(0),
             transforms.ToTensor(),
             transforms.Lambda(lambda x: x.transpose(1, 2)),  # transpose to correct orientation
             transforms.Normalize((0.5,), (0.5,))  # grayscale mean & std
@@ -342,7 +342,7 @@ def main(args):
         'emnist_class': 28,
         'cifar10': 32,
     }
-    model = ConvSparseMLP(input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
+    # model = ConvSparseMLP(input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
     model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
@@ -539,7 +539,7 @@ def main(args):
         val_f1s.append(val_f1)
 
         # Update the learning rate scheduler
-        scheduler.step()
+        scheduler.step(epoch=epoch)
 
         # Calculate the epoch training duration
         epoch_end_time = time.time()
