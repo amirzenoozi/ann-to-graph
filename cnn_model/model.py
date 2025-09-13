@@ -9,9 +9,9 @@ class ModifiedCNN(nn.Module):
         super(ModifiedCNN, self).__init__()
 
         # Load pre-trained AlexNet model
-        if self.architecture == "vgg16":
+        if architecture == "vgg16":
             self.model = models.vgg16(pretrained=True)
-        elif self.architecture == "alexnet":
+        elif architecture == "alexnet":
             model = models.alexnet(pretrained=True)
         else:
             raise ValueError("Unsupported architecture. Choose 'vgg16' or 'alexnet'.")
