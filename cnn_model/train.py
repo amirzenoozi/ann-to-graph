@@ -280,8 +280,7 @@ def main(args):
             transforms.RandomCrop(32, padding=4),
             transforms.RandomHorizontalFlip(),
             transforms.ToTensor(),
-            transforms.Normalize((0.4914, 0.4822, 0.4465),
-                                 (0.2023, 0.1994, 0.2010))
+            transforms.Normalize(mean=[0.4914, 0.4822, 0.4465], std=[0.2023, 0.1994, 0.2010])
         ])
     elif args.dataset in ['emnist', 'emnist_class']:
         transform = transforms.Compose([
@@ -359,7 +358,7 @@ def main(args):
     # return False
 
     criterion = nn.CrossEntropyLoss()
-    optimizer = AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-3)
+    optimizer = AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-4)
     scheduler = CosineLRScheduler(optimizer, t_initial=args.epochs, cycle_limit=1, t_in_epochs=True)
 
     # Directory to save model checkpoints
