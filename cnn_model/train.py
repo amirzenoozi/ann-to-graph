@@ -4,6 +4,7 @@ import pathlib
 import torch
 import json
 import time
+import timm
 import torchprofile
 
 import torch.nn as nn
@@ -11,6 +12,8 @@ import torch.optim as optim
 import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
 
+from timm.optim import AdamW
+from timm.scheduler import CosineLRScheduler
 from codecarbon import EmissionsTracker
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
@@ -40,6 +43,7 @@ def parse_args():
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-W', '--layer_wise', type=int, default=0, help='Apply pruning layer-wise: Default is 0', choices=[0, 1])
+    parser.add_argument('-A', '--arch', type=str, default='vgg16', help='Model architecture used for training: Default is vgg16')
 
     return parser.parse_args()
 
@@ -336,7 +340,7 @@ def main(args):
         'emnist_class': 28,
         'cifar10': 32,
     }
-    model = ConvSparseMLP(input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
+    model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
@@ -352,8 +356,8 @@ def main(args):
     # return False
 
     criterion = nn.CrossEntropyLoss()
-    optimizer = optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-4)
-    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
+    optimizer = AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-3)
+    scheduler = CosineLRScheduler(optimizer, t_initial=args.epochs, cycle_limit=1, t_in_epochs=True)
 
     # Directory to save model checkpoints
     checkpoint_dir = args.model_dir
@@ -439,25 +443,29 @@ def main(args):
         all_predictions_train = []
 
         for inputs, labels in train_loader:
-            inputs, labels = inputs.to(device), labels.to(device)
+            inputs = inputs.to(device)
+            labels = labels.to(device)
             optimizer.zero_grad()
+
+            # Forward pass
             outputs = model(inputs)
             loss = criterion(outputs, labels)
             loss.backward()
             optimizer.step()
-            total_loss += loss.item() * inputs.size(0)
+
+            total_loss += loss.item()
+            _, preds = torch.max(outputs, 1)
+            correct_train += (preds == labels).sum().item()
+            total_train += labels.size(0)
+
 
             # Measure FLOPs for the forward pass
             flops = count_flops(model, inputs)
             epoch_flops += flops
 
-            _, predicted = torch.max(outputs.data, 1)
-            total_train += labels.size(0)
-            correct_train += (predicted == labels).sum().item()
-
             # Store labels and predictions for metrics calculation
             all_labels_train.extend(labels.cpu().numpy())
-            all_predictions_train.extend(predicted.cpu().numpy())
+            all_predictions_train.extend(preds.cpu().numpy())
 
         # End timer for the current epoch
         epoch_training_time = time.time() - epoch_start_time
@@ -469,7 +477,7 @@ def main(args):
         total_training_co2 += training_tracker.stop()
         total_training_energy += measurement.total_energy
 
-        avg_train_loss = total_loss / total_train
+        avg_train_loss = total_loss / len(train_loader.dataset)
         train_losses.append(avg_train_loss)
 
         train_accuracy = 100 * correct_train / total_train
@@ -493,7 +501,8 @@ def main(args):
         epoch_val_flops = 0
 
         for inputs, labels in val_loader:
-            inputs, labels = inputs.to(device), labels.to(device)
+            inputs = inputs.to(device)
+            labels = labels.to(device)
 
             # Measure FLOPs for the forward pass
             flops = count_flops(model, inputs)
@@ -501,7 +510,7 @@ def main(args):
 
             outputs = model(inputs)
             loss = criterion(outputs, labels)
-            val_loss += loss.item() * inputs.size(0)
+            val_loss += loss.item()
 
             _, predicted = torch.max(outputs.data, 1)
             total_val += labels.size(0)
@@ -511,7 +520,7 @@ def main(args):
             all_labels_val.extend(labels.cpu().numpy())
             all_predictions_val.extend(predicted.cpu().numpy())
 
-        avg_val_loss = val_loss / total_val
+        avg_val_loss = val_loss / len(total_val.dataset)
         val_losses.append(avg_val_loss)
         val_flps.append(epoch_val_flops)
 
@@ -527,10 +536,7 @@ def main(args):
         val_f1s.append(val_f1)
 
         # Update the learning rate scheduler
-        if isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
-            scheduler.step(avg_val_loss)
-        else:
-            scheduler.step()
+        scheduler.step()
 
         # Calculate the epoch training duration
         epoch_end_time = time.time()
