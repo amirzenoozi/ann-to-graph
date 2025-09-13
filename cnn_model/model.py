@@ -12,12 +12,9 @@ class ModifiedCNN(nn.Module):
         if architecture == "vgg16":
             self.model = models.vgg16(pretrained=True)
         elif architecture == "alexnet":
-            model = models.alexnet(pretrained=True)
+            self.model = models.alexnet(pretrained=True)
         else:
             raise ValueError("Unsupported architecture. Choose 'vgg16' or 'alexnet'.")
-
-        # Retain the convolutional layers from the pre-trained AlexNet model
-        self.features = model.features
 
         with torch.no_grad():
             dummy_input = torch.zeros(1, input_channels, img_size, img_size)
