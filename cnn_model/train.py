@@ -4,7 +4,6 @@ import pathlib
 import torch
 import json
 import time
-import timm
 import torchprofile
 
 import torch.nn as nn
@@ -12,8 +11,6 @@ import torch.optim as optim
 import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
 
-from timm.optim import AdamW
-from timm.scheduler import CosineLRScheduler
 from codecarbon import EmissionsTracker
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
@@ -21,7 +18,7 @@ from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_sc
 from torch.utils.data import DataLoader, random_split
 from torchvision import datasets, transforms
 from torch.multiprocessing import freeze_support
-from model import ConvSparseMLP
+from model import ModifiedCNN
 from erdos_renyi_pruning import ErdosRenyiPruningMethod
 from early_stopping import EarlyStopping
 
@@ -339,12 +336,12 @@ def main(args):
     img_size = {
         'mnist': 28,
         'fmnist': 28,
-        'emnist': 28,
-        'emnist_class': 28,
+        'emnist': 32,
+        'emnist_class': 32,
         'cifar10': 32,
     }
-    # model = ConvSparseMLP(input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
-    model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
+    model = ModifiedCNN(input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
+    # model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
     if args.pruning_type == 'before':
@@ -360,8 +357,8 @@ def main(args):
     # return False
 
     criterion = nn.CrossEntropyLoss()
-    optimizer = AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-4)
-    scheduler = CosineLRScheduler(optimizer, t_initial=args.epochs, cycle_limit=1, t_in_epochs=True)
+    optimizer = optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=1e-4)
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
 
     # Directory to save model checkpoints
     checkpoint_dir = args.model_dir
@@ -621,7 +618,8 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = ConvSparseMLP(input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
+    test_model = ModifiedCNN(input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
+    # test_model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
     #     try:
     #         print("Loading the best model")
