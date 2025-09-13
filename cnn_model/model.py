@@ -39,7 +39,7 @@ class ModifiedCNN(nn.Module):
 
     def forward(self, x):
         # Pass through the convolutional layers
-        x = self.features(x)
+        x = self.model.features(x)
 
         # Flatten the output from convolution layers
         x = torch.flatten(x, 1)
