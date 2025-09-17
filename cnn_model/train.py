@@ -351,6 +351,14 @@ def main(args):
     elif args.pruning_type == 'erdos':
         erdos_renyi_pruning(model, args.sparsity, args.layer_wise)
 
+
+    with torch.no_grad():
+        for name, module in model.named_modules():
+            if isinstance(module, nn.Linear):
+                print(name)
+
+    return False
+
     # debug: Number of non-zero weights before training
     # nonzero, total = count_nonzero_weights(model)
     # print(f'Before training: {nonzero}/{total} ({nonzero / total:.2%} non-zero)')
