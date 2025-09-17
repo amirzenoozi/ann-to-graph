@@ -359,7 +359,8 @@ def main(args):
     with torch.no_grad():
         for name, module in model.named_modules():
             if isinstance(module, nn.Linear):
-                print(name)
+                if name not in ignored_layers_name:
+                    print(name)
 
     return False
 
