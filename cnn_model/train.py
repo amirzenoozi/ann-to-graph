@@ -351,7 +351,11 @@ def main(args):
     elif args.pruning_type == 'erdos':
         erdos_renyi_pruning(model, args.sparsity, args.layer_wise)
 
-
+    layer_names = [name for name, module in model.named_modules() if isinstance(module, nn.Linear)]
+    if bool(args.layer_wise):
+        ignored_layers_name = [layer_names[0], layer_names[-1]]
+    else:
+        ignored_layers_name = []
     with torch.no_grad():
         for name, module in model.named_modules():
             if isinstance(module, nn.Linear):
