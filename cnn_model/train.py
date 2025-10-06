@@ -290,8 +290,7 @@ def main(args):
         ])
     elif args.dataset == 'cifar100':
         transform = transforms.Compose([
-            transforms.Resize(256),  # Resize shorter side
-            transforms.RandomResizedCrop(224),  # Random crop 224×224 region
+            transforms.RandomCrop(32, padding=4),
             transforms.RandomHorizontalFlip(p=0.5),  # Flip with 50% chance
             transforms.ColorJitter(brightness=0.3, contrast=0.3, saturation=0.3, hue=0.1),
             transforms.RandomRotation(20),
@@ -367,7 +366,7 @@ def main(args):
         'emnist_class': 32,
         'cifar10': 32,
         'cifar100': 32,
-        'food101': 224,
+        'food101': 32,
     }
     model = ModifiedCNN(args.arch, 3, hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
     # model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
