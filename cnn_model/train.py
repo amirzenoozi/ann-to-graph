@@ -36,7 +36,7 @@ def parse_args():
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
-    parser.add_argument('-K', '--dataset', type=str, default='mnist', help='Choose DataSet Name', choices=['mnist', 'fmnist', 'emnist', 'cifar10', 'emnist_class'])
+    parser.add_argument('-K', '--dataset', type=str, default='mnist', help='Choose DataSet Name', choices=['mnist', 'fmnist', 'emnist', 'cifar10', 'emnist_class', 'cifar100', 'food101'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-W', '--layer_wise', type=int, default=0, help='Apply pruning layer-wise: Default is 0', choices=[0, 1])
@@ -288,6 +288,25 @@ def main(args):
             transforms.Lambda(lambda x: x.transpose(1, 2)),  # transpose to correct orientation
             transforms.Normalize((0.5,), (0.5,))  # grayscale mean & std
         ])
+    elif args.dataset == 'cifar100':
+        transform = transforms.Compose([
+            transforms.Resize(256),  # Resize shorter side
+            transforms.RandomResizedCrop(224),  # Random crop 224×224 region
+            transforms.RandomHorizontalFlip(p=0.5),  # Flip with 50% chance
+            transforms.ColorJitter(brightness=0.3, contrast=0.3, saturation=0.3, hue=0.1),
+            transforms.RandomRotation(20),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        ])
+    elif args.dataset == 'food101':
+        transform = transforms.Compose([
+            transforms.RandomCrop(32, padding=4),  # Padding + crop for translation invariance
+            transforms.RandomHorizontalFlip(),  # Flip for spatial invariance
+            transforms.ColorJitter(0.2, 0.2, 0.2, 0.1),  # Light color augmentation
+            transforms.RandomRotation(15),  # Small rotations
+            transforms.ToTensor(),
+            transforms.Normalize((0.5071, 0.4867, 0.4408), (0.2675, 0.2565, 0.2761)),
+        ])
     else:
         transform = transforms.Compose([
             transforms.Grayscale(num_output_channels=3),
@@ -306,6 +325,10 @@ def main(args):
         dataset = datasets.EMNIST(root=args.data_dir, split='byclass', train=True, download=True, transform=transform)
     elif args.dataset == 'cifar10':
         dataset = datasets.CIFAR10(root=args.data_dir, train=True, download=True, transform=transform)
+    elif args.dataset == 'cifar100':
+        dataset = datasets.CIFAR100(root=args.data_dir, train=True, download=True, transform=transform)
+    elif args.dataset == 'food101':
+        dataset = datasets.Food101(root=args.data_dir, train=True, download=True, transform=transform)
 
     # Split dataset into training and validation sets
     train_size = int(0.8 * len(dataset))
@@ -324,6 +347,8 @@ def main(args):
         'emnist': 1,
         'emnist_class': 1,
         'cifar10': 3,
+        'cifar100': 3,
+        'food101': 3,
     }
     hidden_size = 512
     output_size = {
@@ -332,6 +357,8 @@ def main(args):
         'emnist': 47,
         'emnist_class': 62,
         'cifar10': 10,
+        'cifar100': 100,
+        'food101': 101
     }
     img_size = {
         'mnist': 28,
@@ -339,6 +366,8 @@ def main(args):
         'emnist': 32,
         'emnist_class': 32,
         'cifar10': 32,
+        'cifar100': 32,
+        'food101': 224,
     }
     model = ModifiedCNN(args.arch, 3, hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
     # model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
@@ -376,6 +405,8 @@ def main(args):
         'emnist': 'EMNIST',
         'emnist_class': 'EMNISTByClass',
         'cifar10': 'CIFAR10',
+        'cifar100': 'CIFAR100',
+        'food101': 'Food101',
     }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
     target_folder_name = f'Dataset-{dataset_names[args.dataset]}__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
