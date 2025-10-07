@@ -654,7 +654,7 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = ModifiedCNN(args.arch, 3, hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
+    test_model = ModifiedCNN(args.arch, input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
     # test_model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
     #     try:

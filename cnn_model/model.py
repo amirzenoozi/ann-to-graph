@@ -16,6 +16,10 @@ class ModifiedCNN(nn.Module):
         else:
             raise ValueError("Unsupported architecture. Choose 'vgg16' or 'alexnet'.")
 
+        # Modify the first convolutional layer to accept 1 channel for grayscale images
+        if input_channels == 1:
+            self.model.features[0] = nn.Conv2d(1, 64, kernel_size=3, stride=1, padding=1)
+
         with torch.no_grad():
             dummy_input = torch.zeros(1, input_channels, img_size, img_size)
             flatten_size = self._get_flattened_size(dummy_input)
