@@ -306,6 +306,12 @@ def main(args):
             transforms.ToTensor(),
             transforms.Normalize((0.5071, 0.4867, 0.4408), (0.2675, 0.2565, 0.2761)),
         ])
+    elif args.dataset == 'fmnist' or args.dataset == 'mnist':
+        transform = transforms.Compose([
+            transforms.ToTensor(),
+            transforms.Resize((32, 32)),
+            transforms.Normalize((0.5,), (0.5,))  # grayscale mean & std
+        ])
     else:
         transform = transforms.Compose([
             transforms.Grayscale(num_output_channels=3),
