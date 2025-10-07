@@ -360,15 +360,15 @@ def main(args):
         'food101': 101
     }
     img_size = {
-        'mnist': 28,
-        'fmnist': 28,
+        'mnist': 32,
+        'fmnist': 32,
         'emnist': 32,
         'emnist_class': 32,
         'cifar10': 32,
         'cifar100': 32,
         'food101': 32,
     }
-    model = ModifiedCNN(args.arch, 3, hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
+    model = ModifiedCNN(args.arch, input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
     # model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
