@@ -319,7 +319,7 @@ def main(args):
             transforms.ToTensor(),
             transforms.Grayscale(),
             transforms.RandomHorizontalFlip(),
-            transforms.RandomResizedCrop(28, scale=(0.8, 1.0)),
+            transforms.RandomResizedCrop(32, scale=(0.8, 1.0)),
             transforms.RandomRotation(10),
             transforms.Normalize(mean=[0.5], std=[0.5]),
         ])
@@ -401,7 +401,7 @@ def main(args):
         'cifar10': 32,
         'cifar100': 32,
         'food101': 32,
-        'octmnist': 28 if args.dataset == 'octmnist' else 32,
+        'octmnist': 32,
     }
     model = ModifiedCNN(args.arch, input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
     # model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
