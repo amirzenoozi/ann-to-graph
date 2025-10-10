@@ -441,6 +441,7 @@ def main(args):
         'cifar10': 'CIFAR10',
         'cifar100': 'CIFAR100',
         'food101': 'Food101',
+        'octmnist': 'OCTMNIST',
     }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
     target_folder_name = f'Dataset-{dataset_names[args.dataset]}__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
