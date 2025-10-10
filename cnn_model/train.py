@@ -516,6 +516,10 @@ def main(args):
 
             # Forward pass
             outputs = model(inputs)
+
+            if args.dataset == 'octmnist':
+                labels = labels.squeeze().long()
+
             loss = criterion(outputs, labels)
             loss.backward()
             optimizer.step()
@@ -576,6 +580,10 @@ def main(args):
             epoch_val_flops += flops
 
             outputs = model(inputs)
+
+            if args.dataset == 'octmnist':
+                labels = labels.squeeze().long()
+
             loss = criterion(outputs, labels)
             val_loss += loss.item()
 
@@ -725,6 +733,9 @@ def main(args):
     with torch.no_grad():  # No need to calculate gradients during testing
         for inputs, labels in test_loader:
             inputs, labels = inputs.to(device), labels.to(device)
+
+            if args.dataset == 'octmnist':
+                labels = labels.squeeze().long()
 
             # Measure FLOPs for the forward pass
             flops = count_flops(test_model, inputs)
