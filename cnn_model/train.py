@@ -5,6 +5,7 @@ import torch
 import json
 import time
 import torchprofile
+import medmnist
 
 import torch.nn as nn
 import torch.optim as optim
@@ -12,6 +13,7 @@ import matplotlib.pyplot as plt
 import torch.nn.utils.prune as tprune
 
 from codecarbon import EmissionsTracker
+from medmnist import INFO
 from datetime import datetime
 from zeus.monitor import ZeusMonitor
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
@@ -36,7 +38,7 @@ def parse_args():
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--data_dir', type=pathlib.Path, default='./dataset', help='Path to the dataset directory: Default is ./dataset')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos'])
-    parser.add_argument('-K', '--dataset', type=str, default='mnist', help='Choose DataSet Name', choices=['mnist', 'fmnist', 'emnist', 'cifar10', 'emnist_class', 'cifar100', 'food101'])
+    parser.add_argument('-K', '--dataset', type=str, default='mnist', help='Choose DataSet Name', choices=['octmnist', 'mnist', 'fmnist', 'emnist', 'cifar10', 'emnist_class', 'cifar100', 'food101'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-W', '--layer_wise', type=int, default=0, help='Apply pruning layer-wise: Default is 0', choices=[0, 1])
@@ -312,6 +314,15 @@ def main(args):
             transforms.Resize((32, 32)),
             transforms.Normalize((0.5,), (0.5,))  # grayscale mean & std
         ])
+    elif args.dataset == 'octmnist':
+        transform = transforms.Compose([
+            transforms.ToTensor(),
+            transforms.Grayscale(),
+            transforms.RandomHorizontalFlip(),
+            transforms.RandomResizedCrop(28, scale=(0.8, 1.0)),
+            transforms.RandomRotation(10),
+            transforms.Normalize(mean=[0.5], std=[0.5]),
+        ])
     else:
         transform = transforms.Compose([
             transforms.Grayscale(num_output_channels=3),
@@ -336,14 +347,29 @@ def main(args):
         dataset = datasets.Food101(root=args.data_dir, train=True, download=True, transform=transform)
 
     # Split dataset into training and validation sets
-    train_size = int(0.8 * len(dataset))
-    val_size = int((len(dataset) - train_size) / 2)
-    test_size = len(dataset) - train_size - val_size
-    train_dataset, val_dataset, test_dataset = random_split(dataset, [train_size, val_size, test_size])
+    if args.dataset in ['mnist', 'fmnist', 'emnist', 'emnist_class', 'cifar10', 'cifar100', 'food101']:
+        train_size = int(0.8 * len(dataset))
+        val_size = int((len(dataset) - train_size) / 2)
+        test_size = len(dataset) - train_size - val_size
+        train_dataset, val_dataset, test_dataset = random_split(dataset, [train_size, val_size, test_size])
 
-    train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=2)
-    val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
-    test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
+        train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=2)
+        val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
+        test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=2)
+    elif args.dataset == 'octmnist':
+        info = INFO[args.dataset]
+        task, in_channel, num_classes = info['task'], info['n_channels'], len(info['label'])
+        DataClass = getattr(medmnist, info['python_class'])
+
+        # Create the datasets
+        train_dataset = DataClass(split='train', transform=transform, download=True, as_rgb=False, size=None, root=args.data_dir)
+        val_dataset = DataClass(split='val', transform=transform, download=True, as_rgb=False, size=None, root=args.data_dir)
+        test_dataset = DataClass(split='test', transform=transform, download=True, as_rgb=False, size=None, root=args.data_dir)
+
+        # Create the dataloaders
+        train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=4, drop_last=True)
+        val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=4, drop_last=True)
+        test_loader = DataLoader(test_dataset, batch_size=4, shuffle=False, num_workers=4, drop_last=True)
 
     # Initialize the model, loss function, and optimizer
     input_size = {
@@ -354,6 +380,7 @@ def main(args):
         'cifar10': 3,
         'cifar100': 3,
         'food101': 3,
+        'octmnist': in_channel if args.dataset == 'octmnist' else 1,
     }
     hidden_size = 512
     output_size = {
@@ -363,7 +390,8 @@ def main(args):
         'emnist_class': 62,
         'cifar10': 10,
         'cifar100': 100,
-        'food101': 101
+        'food101': 101,
+        'octmnist': num_classes if args.dataset == 'octmnist' else 10,
     }
     img_size = {
         'mnist': 32,
@@ -373,6 +401,7 @@ def main(args):
         'cifar10': 32,
         'cifar100': 32,
         'food101': 32,
+        'octmnist': 28 if args.dataset == 'octmnist' else 32,
     }
     model = ModifiedCNN(args.arch, input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
     # model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
