@@ -2,9 +2,14 @@
 .venv
 *.csv
 *.pth
+*.png
+*.eps
 /result/
 /deprecated_codes/**/dataset
 /deprecated_codes/**/model_checkpoints/*
+
+/mlp/models/*
+/mlp/results/*
 
 /*/model_checkpoints/*/
 /*/model_checkpoints/*.csv
