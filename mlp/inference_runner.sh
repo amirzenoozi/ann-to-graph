@@ -10,5 +10,5 @@ export PYTHONPATH=/home/amir/projects/ann-to-graph
 for ((i=1; i<=NUM_RUNS; i++))
 do
   echo "▶️ Run #$i"
-  python inference.py -M "/home/amir/projects/ann-to-graph/mlp/models/model_epoch_60.pth" -B 32 -T "cpu" -D 33 -P "/home/amir/projects/ann-to-graph/mlp/results/none/" -S 0.8
+  python inference.py -M "/home/amir/projects/ann-to-graph/mlp/models/model_epoch_60.pth" -B 32 -T "cpu" -D 17 -P "/home/amir/projects/ann-to-graph/mlp/results/none/" -S 0
 done
