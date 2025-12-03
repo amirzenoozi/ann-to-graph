@@ -2,6 +2,7 @@ import argparse
 import pathlib
 import re
 import sys
+import json
 import scripts
 import mlp.dataset as dataset
 import matrix as mx
@@ -20,9 +21,29 @@ def parse_args():
     return parser.parse_args()
 
 
-def get_file_number(path):
-    match = re.search(r'\d+', path.name)
-    return int(match.group()) if match else -1
+def save_compact_json(data, output_path):
+    """
+    Saves JSON with indentation but collapses small lists (like edges)
+    onto a single line to save space.
+    """
+    # Dump with standard indentation first
+    json_str = json.dumps(data, indent=4)
+
+    # Regex to find lists of numbers/tuples that are spread over multiple lines
+    # It looks for [ followed by digits/comma/space/brackets/newlines and ending with ]
+    # We then remove the newlines within those matches.
+    def collapse_match(match):
+        return match.group(0).replace('\n', '').replace('    ', ' ')
+
+    # Pattern attempts to match lists that contain numbers, tuples, or simple structures
+    # avoiding nested objects or complex dicts if possible.
+    # This specifically targets the "differing_edges" style lists.
+    pattern = re.compile(r'\[\s*(?:[0-9(),\s]|\[|\])+\s*\]')
+
+    compact_json = pattern.sub(collapse_match, json_str)
+
+    with open(output_path, 'w') as f:
+        f.write(compact_json)
 
 
 def get_valid_files(folder_path):
@@ -95,11 +116,16 @@ def main():
     model_architecture = [input_size, 64, 32, output_size]
     final_results = {}
 
+    # Lists to store ordered metrics
+    summary_metrics = {
+        "all_jaccard_similarity": [],
+        "all_common_edges": [],
+        "all_union_edges": []
+    }
     # --- MODE 1: Folder Processing ---
     if args.folder and args.folder.exists() and args.folder.is_dir():
-        print(f"📂 Processing folder: {args.folder}")
+        print(f"📂 Scanning folder: {args.folder}")
 
-        # Filter and Sort files
         sorted_files = get_valid_files(args.folder)
 
         if len(sorted_files) < 2:
@@ -108,51 +134,61 @@ def main():
 
         print(f"Found {len(sorted_files)} valid files matching pattern. Starting sequential comparison...")
 
-        # Initialize the first graph
         current_file = sorted_files[0]
         current_adj = scripts.json_importer(current_file)
         current_G = mx.build_graph_from_adj_list(current_adj)
 
-        # Loop: Compare File[i] vs File[i+1]
         for next_file in sorted_files[1:]:
-            # Generate key based on file numbers, e.g., "1_vs_2"
-            # We extract numbers again simply for the key name
             curr_num = re.search(r'\d+', current_file.name).group()
             next_num = re.search(r'\d+', next_file.name).group()
 
             print(f"Comparing Epoch {curr_num} vs Epoch {next_num}...")
 
-            # Load next graph
             next_adj = scripts.json_importer(next_file)
             next_G = mx.build_graph_from_adj_list(next_adj)
 
-            # Compare
             res = compute_edge_overlap(current_G, next_G, model_architecture)
 
-            # Add Metadata
+            # --- Collect Metrics for Summary ---
+            summary_metrics["all_jaccard_similarity"].append(res["jaccard_similarity"])
+            summary_metrics["all_common_edges"].append(res["common_edges"])
+            summary_metrics["all_union_edges"].append(res["union_edges"])
+
+            # Metadata
             res["first_model"] = str(current_file.name)
             res["second_model"] = str(next_file.name)
 
-            # Save using clean key
             key_name = f"{curr_num}_vs_{next_num}"
             final_results[key_name] = res
 
-            # Update current for next iteration
             current_file = next_file
             current_G = next_G
 
-        # --- MODE 2: Single Pair Processing ---
+        # Add the summary dictionary to the final results
+        final_results["summary_statistics"] = summary_metrics
+
+    # --- MODE 2: Single Pair Processing ---
     elif args.first_epoch and args.second_epoch:
         print(f"📄 Processing single pair...")
-        final_results = process_single_pair(args.first_epoch, args.second_epoch, model_architecture)
+        res = process_single_pair(args.first_epoch, args.second_epoch, model_architecture)
+
+        # Even for single pair, we format it similarly
+        final_results = res
+        final_results["summary_statistics"] = {
+            "all_jaccard_similarity": [res["jaccard_similarity"]],
+            "all_common_edges": [res["common_edges"]],
+            "all_union_edges": [res["union_edges"]]
+        }
 
     else:
         print("Error: Provide --folder OR (--first_epoch AND --second_epoch)")
         sys.exit(1)
 
-        # --- Output ---
+    # --- Output ---
     print("\n✅ Processing Complete.")
-    scripts.json_exporter(final_results, args.output)
+
+    # Use the custom saver instead of scripts.json_exporter
+    save_compact_json(final_results, args.output)
     print(f"Results saved to: {args.output}")
 
 if __name__ == '__main__':
