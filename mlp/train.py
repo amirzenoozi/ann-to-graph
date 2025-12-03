@@ -197,7 +197,7 @@ def main(args):
     input_size, output_size = dataset_utils.return_dataset_shape(args.dataset)
 
     # Initialize the model, loss function, and optimizer
-    model = Main9000MLP(input_size, output_size, args.random_init).to(device)
+    model = Main96MLP(input_size, output_size, args.random_init).to(device)
     if has_pyrapl:
         monitor = ZeusMonitor(gpu_indices=[0])
 
