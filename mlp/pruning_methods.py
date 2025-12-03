@@ -68,10 +68,10 @@ def modify_weights_with_set(model, prune_percentage=0.2) -> nn.Module:
                     # Generate new connections
                     zero_mask_indices = (weight_mask == 0).nonzero(as_tuple=True)
                     num_pruned = prune_indices.numel()
-                    if len(zero_mask_indices[0]) >= num_to_prune:
-                        random_zero_indices = torch.randperm(len(zero_mask_indices[0]))[:num_to_prune]
+                    if len(zero_mask_indices[0]) >= num_pruned:
+                        random_zero_indices = torch.randperm(len(zero_mask_indices[0]))[:num_pruned]
                         selected_zero_mask_indices = (zero_mask_indices[0][random_zero_indices], zero_mask_indices[1][random_zero_indices])
-                        weight_mask.index_put_(selected_zero_mask_indices, torch.ones(num_to_prune, dtype=weight_mask.dtype, device=device))
+                        weight_mask.index_put_(selected_zero_mask_indices, torch.ones(num_pruned, dtype=weight_mask.dtype, device=device))
     return model
 
 
