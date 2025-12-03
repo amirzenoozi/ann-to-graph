@@ -1,0 +1,172 @@
+import argparse
+import pathlib
+import json
+import numpy as np
+import matplotlib.pyplot as plt
+import pandas as pd
+import sys
+
+
+def get_metric_config(metric_name):
+    """Returns the JSON keys and Display names based on user choice."""
+    if metric_name == 'common':
+        return {
+            'list_key': 'all_common_edges',
+            'pair_key': 'common_edges',
+            'title': 'Common Edges Count',
+            'ylabel': 'Number of Common Edges'
+        }
+    elif metric_name == 'union':
+        return {
+            'list_key': 'all_union_edges',
+            'pair_key': 'union_edges',
+            'title': 'Union Edges Count',
+            'ylabel': 'Total Union of Edges'
+        }
+    else: # Default to jaccard
+        return {
+            'list_key': 'all_jaccard_similarity',
+            'pair_key': 'jaccard_similarity',
+            'title': 'Jaccard Similarity',
+            'ylabel': 'Similarity (0.0 - 1.0)'
+        }
+
+
+def load_metrics(json_path, config):
+    """Dynamically loads the specific metric list from the JSON file."""
+    if not json_path.exists():
+        print(f"Error: File not found - {json_path}")
+        sys.exit(1)
+
+    with open(json_path, 'r') as f:
+        data = json.load(f)
+
+    list_key = config['list_key']
+    pair_key = config['pair_key']
+
+    # 1. Try loading from "summary_statistics" (Best case)
+    if "summary_statistics" in data and list_key in data["summary_statistics"]:
+        return data["summary_statistics"][list_key]
+
+    # 2. Try loading from root (Legacy format)
+    elif list_key in data:
+        return data[list_key]
+
+    # 3. Fallback: Reconstruct list from individual pairs (e.g. "1_vs_2")
+    else:
+        values = []
+        # Sort keys numerically to ensure order (1_vs_2, 2_vs_3...)
+        sorted_keys = sorted(
+            [k for k in data.keys() if '_' in k and k.split('_')[0].isdigit()],
+            key=lambda x: int(x.split('_')[0])
+        )
+
+        for k in sorted_keys:
+            if isinstance(data[k], dict) and pair_key in data[k]:
+                values.append(data[k][pair_key])
+
+        if not values:
+            print(f"⚠️ Warning: Could not find metric '{list_key}' or '{pair_key}' in {json_path.name}")
+
+        return values
+
+
+def calculate_stability_stats(metrics, window=5):
+    """Calculates statistics for the last 'window' epochs."""
+    if not metrics:
+        return {"mean_final": 0, "total_fluctuation": 0}
+
+    if len(metrics) < window:
+        window = len(metrics)
+
+    recent_data = metrics[-window:]
+    return {
+        "mean_final": np.mean(recent_data),
+        "total_fluctuation": np.std(metrics)
+    }
+
+
+def resolve_output_path(user_path, metric_name):
+    """Determines the final output path based on user input and metric."""
+    default_filename = f"analysis_{metric_name}.png"
+
+    # Case 1: User did not provide path -> Save beside the script
+    if user_path is None:
+        # __file__ gives the script's path. .parent gives its directory.
+        return pathlib.Path(__file__).parent / default_filename
+
+    # Case 2: User provided a path that exists and is a directory
+    if user_path.exists() and user_path.is_dir():
+        return user_path / default_filename
+
+    # Case 3: User provided a full file path (or a new file path)
+    return user_path
+
+
+def main():
+    desc = "Visualize the Neural Graph Similarity Metrics Across Multiple Training Runs."
+    parser = argparse.ArgumentParser(description=desc)
+    parser.add_argument('--files', type=pathlib.Path, nargs='+', required=True, help='Where is Your Json Files')
+    parser.add_argument('--labels', type=str, nargs='+', required=True, help='What is Their Labels?')
+    parser.add_argument('--metric', type=str, default='jaccard', choices=['jaccard', 'common', 'union'], help='Which Metric to Analyze?')
+    parser.add_argument('--output', type=pathlib.Path, default=None, help='Where to Save the Analysis Plot? If omitted, saves beside the script.')
+
+    args = parser.parse_args()
+
+    if args.labels and len(args.labels) != len(args.files):
+        print(f"Error: You provided {len(args.files)} files but {len(args.labels)} labels.")
+        sys.exit(1)
+
+    config = get_metric_config(args.metric)
+    output_path = resolve_output_path(args.output, args.metric)
+
+    labels = args.labels if args.labels else [f.stem for f in args.files]
+    colors = ['blue', 'red', 'green', 'purple', 'orange']
+
+    print("-" * 50)
+    print(f"📊 Analyzing Metric: {config['title']}")
+    print("-" * 50)
+
+    plt.figure(figsize=(12, 7))
+    stats_text = ""
+
+    for i, file_path in enumerate(args.files):
+        label = labels[i]
+        color = colors[i % len(colors)]
+
+        metrics = load_metrics(file_path, config)
+        if not metrics:
+            continue
+
+        series = pd.Series(metrics)
+        smooth_series = series.rolling(window=3, min_periods=1).mean()
+
+        plt.plot(metrics, color=color, alpha=0.2, linewidth=1)
+        plt.plot(smooth_series, color=color, linewidth=2.5, label=label)
+
+        stats = calculate_stability_stats(metrics)
+        stats_str = (
+            f"[{label.upper()}]\n"
+            f"  Final Mean: {stats['mean_final']:.4f}\n"
+            f"  Volatility: {stats['total_fluctuation']:.4f}\n"
+        )
+        stats_text += stats_str + "\n"
+        print(stats_str.strip())
+
+    plt.title(f"Structural Evolution: {config['title']}", fontsize=16)
+    plt.xlabel("Comparison Step (Epochs)", fontsize=12)
+    plt.ylabel(config['ylabel'], fontsize=12)
+    plt.grid(True, linestyle='--', alpha=0.6)
+    plt.legend(fontsize=11)
+
+    plt.gcf().text(0.92, 0.5, stats_text.strip(), fontsize=9, va='center',
+                   bbox=dict(facecolor='white', alpha=0.9, boxstyle='round,pad=0.5', edgecolor='gray'))
+
+    plt.tight_layout(rect=[0, 0, 0.9, 1])
+
+    plt.savefig(output_path)
+    print(f"✅ Plot saved to: {output_path}")
+
+
+if __name__ == '__main__':
+    main()

@@ -191,5 +191,6 @@ def main():
     save_compact_json(final_results, args.output)
     print(f"Results saved to: {args.output}")
 
+
 if __name__ == '__main__':
     main()
