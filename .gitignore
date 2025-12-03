@@ -4,6 +4,7 @@
 *.pth
 *.png
 *.eps
+*.json
 /result/
 /deprecated_codes/**/dataset
 /deprecated_codes/**/model_checkpoints/*
