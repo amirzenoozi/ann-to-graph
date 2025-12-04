@@ -1,7 +1,13 @@
 import ucimlrepo
 import torch
+import sys
 import pandas as pd
+import numpy as np
 
+from torchvision import datasets, transforms
+from torch.utils.data import DataLoader, TensorDataset
+from sklearn.preprocessing import StandardScaler
+from sklearn.model_selection import train_test_split
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from torch.utils.data import DataLoader, TensorDataset
@@ -46,37 +52,81 @@ def handle_dermatology_labels(data_frame):
     return x, y
 
 
-def return_dataset_shape(dataset_id):
+def return_dataset_shape(dataset):
     """
     Return the shape of the dataset based on its ID.
     Args:
-        dataset_id (int): Dataset ID for UCI ML Repository.
+        dataset (str): Dataset Name.
     Returns:
         tuple: Shape of the dataset (number of samples, number of features).
     """
-    data_frame = ucimlrepo.fetch_ucirepo(id=dataset_id)
+    if dataset.lower() == 'mnist':
+        # MNIST is 28x28 grayscale images
+        # Features: 28 * 28 = 784
+        # Classes: 0-9 = 10
+        return 784, 10
+
+    dataset_id_map = {
+        'breast': 17,
+        'dermatology': 33,
+    }
+    data_frame = ucimlrepo.fetch_ucirepo(id=dataset_id_map[dataset])
     x = data_frame.data.features
     y = data_frame.data.targets
 
     return len(x.columns), y.nunique().item()
 
 
-def uci_dataset_loader(dataset_id, batch_size=64, train_subset_size=None):
+def uci_dataset_loader(dataset, batch_size=64, train_subset_size=None):
     """
     Load dataset from a CSV file and return a DataLoader.
     Args:
-        dataset_id (int): Dataset ID for UCI ML Repository.
+        dataset (str): Dataset Name.
         batch_size (int): Batch size for the DataLoader.
         train_subset_size (int or None): If set, only use N samples from train set.
     Returns:
         train_loader (DataLoader): DataLoader for the training set.
         test_loader (DataLoader): DataLoader for the test set.
     """
-    data_frame = ucimlrepo.fetch_ucirepo(id=dataset_id)
-    if dataset_id == 17:
-        X, y = handle_breast_cancer_wisconsin_diagnostic(data_frame)
-    if dataset_id == 33:
-        X, y = handle_dermatology_labels(data_frame)
+    if dataset.lower() == 'mnist':
+        # Download and load the standard MNIST splits
+        transform = transforms.Compose([
+            transforms.ToTensor(),
+            transforms.Normalize((0.5,), (0.5,))
+        ])
+        train_set = datasets.MNIST(root='/data/users/adouzandehzenoozi/Datasets', train=True, download=True, transform=transform)
+        test_set = datasets.MNIST(root='/data/users/adouzandehzenoozi/Datasets', train=False, download=True, transform=transform)
+
+        # Flatten images: (N, 28, 28) -> (N, 784)
+        X_train_raw = train_set.data.numpy().reshape(-1, 28 * 28)
+        y_train_raw = train_set.targets.numpy()
+        X_test_raw = test_set.data.numpy().reshape(-1, 28 * 28)
+        y_test_raw = test_set.targets.numpy()
+
+        # Concatenate them to treat as a single pool (to respect your custom split logic later)
+        X = np.concatenate((X_train_raw, X_test_raw), axis=0)
+        y = np.concatenate((y_train_raw, y_test_raw), axis=0)
+
+        # Convert to Pandas/Series to match the expected format of the downstream code
+        X = pd.DataFrame(X)
+        y = pd.Series(y)
+
+        # --- OPTION 2: UCI Datasets ---
+    else:
+        dataset_id_map = {
+            'breast': 17,
+            'dermatology': 33,
+        }
+        if dataset not in dataset_id_map:
+            print(f"Dataset '{dataset}' not found in map.")
+            sys.exit(1)
+
+        data_frame = ucimlrepo.fetch_ucirepo(id=dataset_id_map[dataset])
+        if dataset == 'breast':
+            X, y = handle_breast_cancer_wisconsin_diagnostic(data_frame)
+        if dataset == 'dermatology':
+            X, y = handle_dermatology_labels(data_frame)
+
     features_size = len(X.columns)
 
     # Handle missing values if any (you can also replace with mean, median, or remove rows/columns)
