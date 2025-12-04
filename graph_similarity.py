@@ -16,7 +16,7 @@ def parse_args():
     parser.add_argument('-P', '--folder', type=pathlib.Path, help="Folder containing a sequence of .json adj list files")
 
     parser.add_argument('-O', '--output', type=pathlib.Path, default='graph_similarity_results.json', help="Path to save the results .json file")
-    parser.add_argument('-D', '--dataset', type=int, default='33', help='Dataset ID for UCI ML Repository')
+    parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology'], help='What is The Dataset?')
 
     return parser.parse_args()
 
