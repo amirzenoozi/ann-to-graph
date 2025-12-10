@@ -4,8 +4,14 @@ import re
 import sys
 import json
 import scripts
+import scipy.sparse.linalg
+
+import numpy as np
+import networkx as nx
+import scipy.sparse as sp
 import mlp.dataset as dataset
 import matrix as mx
+
 
 def parse_args():
     desc = "Clean and convert .pth model files"
@@ -14,6 +20,7 @@ def parse_args():
     parser.add_argument('-S', '--second_epoch', type=pathlib.Path, default='', help="Path To second epoch Adj list .json file")
 
     parser.add_argument('-P', '--folder', type=pathlib.Path, help="Folder containing a sequence of .json adj list files")
+    parser.add_argument('-R', '--reference_epoch', type=int, default=None, help="The epoch number to use as a fixed reference for comparison")
 
     parser.add_argument('-O', '--output', type=pathlib.Path, default='graph_similarity_results.json', help="Path to save the results .json file")
     parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology'], help='What is The Dataset?')
@@ -69,6 +76,67 @@ def get_valid_files(folder_path):
     return [f[1] for f in valid_files]
 
 
+def solve_deltacon(G1, G2):
+    """
+    Calculates DeltaCon similarity between two NetworkX graphs.
+    """
+    # 1. Align the Nodes
+    # Create a master list of all nodes to ensure matrices match dimensions
+    all_nodes = list(set(G1.nodes()) | set(G2.nodes()))
+    all_nodes.sort()
+    n = len(all_nodes)
+
+    # If graphs are empty, return 0 or 1 based on logic (here assuming 1 if both empty)
+    if n == 0:
+        return 1.0
+
+    # 2. Create Adjacency Matrices (Sparse)
+    # nodelist ensures that row i always corresponds to the same node in both matrices
+    A1 = nx.to_scipy_sparse_array(G1, nodelist=all_nodes, weight='weight', format='csc')
+    A2 = nx.to_scipy_sparse_array(G2, nodelist=all_nodes, weight='weight', format='csc')
+
+    # 3. Define Helper Variables
+    I = sp.identity(n, format='csc')
+
+    # Degree Matrix (D)
+    d1 = A1.sum(axis=1).flatten()
+    D1 = sp.diags(d1)
+
+    d2 = A2.sum(axis=1).flatten()
+    D2 = sp.diags(d2)
+
+    # Epsilon constant
+    max_d = max(d1.max(), d2.max()) if n > 0 else 1
+    epsilon = 1 / (1 + max_d)
+
+    # 4. Compute Affinity Matrices (S)
+    # Formula: S = inverse(I + epsilon^2 * D - epsilon * A)
+    # Using linear solver for efficiency: M * S = I  => S = inv(M)
+
+    M1 = I + (epsilon ** 2 * D1) - (epsilon * A1)
+    M2 = I + (epsilon ** 2 * D2) - (epsilon * A2)
+
+    # Invert matrices (S1 = M1^-1)
+    # Note: For very large graphs (millions of nodes), use FaBP approximation instead of exact inverse.
+    try:
+        S1 = scipy.sparse.linalg.inv(M1)
+        S2 = scipy.sparse.linalg.inv(M2)
+    except RuntimeError:
+        # Fallback if matrix is singular or calculation fails
+        return 0.0
+
+    # 5. Matusita Distance
+    # Convert to dense for element-wise operation (safe for small/medium graphs)
+    S1_dense = S1.toarray()
+    S2_dense = S2.toarray()
+
+    diff = np.sqrt(S1_dense) - np.sqrt(S2_dense)
+    dist = np.sqrt(np.sum(diff ** 2))
+
+    # 6. Similarity Score
+    return 1 / (1 + dist)
+
+
 def compute_edge_overlap(G1, G2, architecture):
     edges_1 = set(G1.edges())
     edges_2 = set(G2.edges())
@@ -84,12 +152,15 @@ def compute_edge_overlap(G1, G2, architecture):
         key = f"{src_layer}->{dst_layer}"
         layerwise_common[key] = layerwise_common.get(key, 0) + 1
 
+    deltacon_score = solve_deltacon(G1, G2)
+
     return {
         "total_edges_first_epoch": len(edges_1),
         "total_edges_second_epoch": len(edges_2),
         "common_edges": len(intersection),
         "union_edges": len(union),
         "jaccard_similarity": round(len(intersection) / len(union), 4) if union else 0.0,
+        "deltacon_similarity": round(deltacon_score, 4),
         "differing_edges": list(edges_1 ^ edges_2),
         "layerwise_common_edges": layerwise_common
     }
@@ -119,6 +190,7 @@ def main():
     # Lists to store ordered metrics
     summary_metrics = {
         "all_jaccard_similarity": [],
+        "all_deltacon_similarity": [],
         "all_common_edges": [],
         "all_union_edges": []
     }
@@ -134,11 +206,23 @@ def main():
 
         print(f"Found {len(sorted_files)} valid files matching pattern. Starting sequential comparison...")
 
-        current_file = sorted_files[0]
+        if args.reference_epoch is not None:
+            ref_file = next((f for f in sorted_files if int(re.search(r'\d+', f.name).group()) == args.reference_epoch), None)
+
+            if not ref_file:
+                print(f"Error: Reference epoch {args.reference_epoch} not found.")
+                return
+
+            current_file = ref_file
+            files_to_process = sorted_files
+        else:
+            current_file = sorted_files[0]
+            files_to_process = sorted_files[1:]
+
         current_adj = scripts.json_importer(current_file)
         current_G = mx.build_graph_from_adj_list(current_adj)
 
-        for next_file in sorted_files[1:]:
+        for next_file in files_to_process:
             curr_num = re.search(r'\d+', current_file.name).group()
             next_num = re.search(r'\d+', next_file.name).group()
 
@@ -151,6 +235,7 @@ def main():
 
             # --- Collect Metrics for Summary ---
             summary_metrics["all_jaccard_similarity"].append(res["jaccard_similarity"])
+            summary_metrics["all_deltacon_similarity"].append(res["deltacon_similarity"])
             summary_metrics["all_common_edges"].append(res["common_edges"])
             summary_metrics["all_union_edges"].append(res["union_edges"])
 
@@ -176,6 +261,7 @@ def main():
         final_results = res
         final_results["summary_statistics"] = {
             "all_jaccard_similarity": [res["jaccard_similarity"]],
+            "all_deltacon_similarity": [res["deltacon_similarity"]],
             "all_common_edges": [res["common_edges"]],
             "all_union_edges": [res["union_edges"]]
         }
