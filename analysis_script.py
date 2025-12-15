@@ -23,6 +23,13 @@ def get_metric_config(metric_name):
             'title': 'Union Edges Count',
             'ylabel': 'Total Union of Edges'
         }
+    elif metric_name == 'deltacon':
+        return {
+            'list_key': 'all_deltacon_similarity',
+            'pair_key': 'deltacon_similarity',
+            'title': 'DELTACON Similarity',
+            'ylabel': 'Similarity (0.0 - 1.0)'
+        }
     else: # Default to jaccard
         return {
             'list_key': 'all_jaccard_similarity',
@@ -108,7 +115,7 @@ def main():
     parser = argparse.ArgumentParser(description=desc)
     parser.add_argument('--files', type=pathlib.Path, nargs='+', required=True, help='Where is Your Json Files')
     parser.add_argument('--labels', type=str, nargs='+', required=True, help='What is Their Labels?')
-    parser.add_argument('--metric', type=str, default='jaccard', choices=['jaccard', 'common', 'union'], help='Which Metric to Analyze?')
+    parser.add_argument('--metric', type=str, default='jaccard', choices=['jaccard', 'common', 'union', 'deltacon'], help='Which Metric to Analyze?')
     parser.add_argument('--output', type=pathlib.Path, default=None, help='Where to Save the Analysis Plot? If omitted, saves beside the script.')
 
     args = parser.parse_args()
