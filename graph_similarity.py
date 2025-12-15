@@ -90,6 +90,11 @@ def solve_deltacon(G1, G2):
     if n == 0:
         return 1.0
 
+    # We must ensure both graphs contain every node in 'all_nodes'.
+    # This adds missing nodes as isolated nodes (no edges), which is mathematically correct for DeltaCon.
+    G1.add_nodes_from(all_nodes)
+    G2.add_nodes_from(all_nodes)
+
     # 2. Create Adjacency Matrices (Sparse)
     # nodelist ensures that row i always corresponds to the same node in both matrices
     A1 = nx.to_scipy_sparse_array(G1, nodelist=all_nodes, weight='weight', format='csc')
