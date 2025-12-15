@@ -130,6 +130,11 @@ def solve_deltacon(G1, G2):
     S1_dense = S1.toarray()
     S2_dense = S2.toarray()
 
+    # Floating point math can create tiny negative numbers (e.g. -1e-18).
+    # We force anything below 0 to become 0.
+    S1_dense = np.clip(S1_dense, a_min=0, a_max=None)
+    S2_dense = np.clip(S2_dense, a_min=0, a_max=None)
+
     diff = np.sqrt(S1_dense) - np.sqrt(S2_dense)
     dist = np.sqrt(np.sum(diff ** 2))
 
