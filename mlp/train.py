@@ -350,8 +350,11 @@ def main(args):
             memory_allocated = 0
             epoch_memory_allocated.append(memory_allocated)
 
-        print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, '
-              f'Train Accuracy: {train_accuracy:.2f}%, Energy: {measurement.total_energy}J')
+        if has_pyrapl:
+            epoch_energy = measurement.total_energy
+        else:
+            epoch_energy = 'N/A'
+        print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, 'f'Train Accuracy: {train_accuracy:.2f}%, Energy: {epoch_energy}J')
 
         if not os.path.exists(target_directory):
             os.makedirs(target_directory)
@@ -368,7 +371,7 @@ def main(args):
             'train_precision': train_precision,
             'train_recall': train_recall,
             'train_f1': train_f1,
-            'energy': f'{measurement.total_energy}J',
+            'energy': f'{epoch_energy}J',
             'train_and_validation_duration': f'{epoch_end_time - epoch_start_time} seconds',
             'epoch_training_duration': f'{epoch_training_time} seconds',
             'max_memory_allocated': f'{memory_allocated / (1024 ** 2):.2f} MB'
