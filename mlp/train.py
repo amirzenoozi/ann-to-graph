@@ -274,7 +274,8 @@ def main(args):
         if has_pyrapl:
             monitor.begin_window("epoch")
         training_co2_tracker.start()
-        torch.cuda.reset_peak_memory_stats()
+        if torch.cuda.is_available():
+            torch.cuda.reset_peak_memory_stats()
         epoch_start_time = time.time()
         model.train()
 
@@ -342,8 +343,12 @@ def main(args):
         epoch_end_time = time.time()
 
         # Calculate the peak memory allocated in the current epoch
-        memory_allocated = torch.cuda.max_memory_allocated()
-        epoch_memory_allocated.append(memory_allocated)
+        if torch.cuda.is_available():
+            memory_allocated = torch.cuda.max_memory_allocated()
+            epoch_memory_allocated.append(memory_allocated)
+        else:
+            memory_allocated = 0
+            epoch_memory_allocated.append(memory_allocated)
 
         print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, '
               f'Train Accuracy: {train_accuracy:.2f}%, Energy: {measurement.total_energy}J')
