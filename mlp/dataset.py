@@ -97,7 +97,7 @@ def uci_dataset_loader(dataset, batch_size=64, train_subset_size=None):
         ])
 
         if (os.path.exists('/data/users/adouzandehzenoozi/Datasets')):
-            dataset_path = '/data/users/adouzandehzenozi/Datasets'
+            dataset_path = '/data/users/adouzandehzenoozi/Datasets'
         else:
             dataset_path = './Datasets'
 
