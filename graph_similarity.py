@@ -21,6 +21,7 @@ def parse_args():
 
     parser.add_argument('-P', '--folder', type=pathlib.Path, help="Folder containing a sequence of .json adj list files")
     parser.add_argument('-R', '--reference_epoch', type=int, default=None, help="The epoch number to use as a fixed reference for comparison")
+    parser.add_argument('-E', '--end_epoch', type=int, default=None, help="The last epoch number to process (if processing a folder)")
 
     parser.add_argument('-O', '--output', type=pathlib.Path, default='graph_similarity_results.json', help="Path to save the results .json file")
     parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology'], help='What is The Dataset?')
@@ -53,7 +54,7 @@ def save_compact_json(data, output_path):
         f.write(compact_json)
 
 
-def get_valid_files(folder_path):
+def get_valid_files(folder_path, end_epoch=None):
     """
     Scans folder for files strictly matching 'model_epoch_{N}_adj_list.json'.
     Returns a sorted list of (number, Path) tuples.
@@ -67,7 +68,10 @@ def get_valid_files(folder_path):
         match = pattern.match(file_path.name)
         if match:
             epoch_num = int(match.group(1))
-            valid_files.append((epoch_num, file_path))
+
+            # Apply epoch cutoff if specified
+            if end_epoch is None or epoch_num <= end_epoch:
+                valid_files.append((epoch_num, file_path))
 
     # Sort by the extracted epoch number (1, 2, 3...)
     valid_files.sort(key=lambda x: x[0])
@@ -208,7 +212,7 @@ def main():
     if args.folder and args.folder.exists() and args.folder.is_dir():
         print(f"📂 Scanning folder: {args.folder}")
 
-        sorted_files = get_valid_files(args.folder)
+        sorted_files = get_valid_files(args.folder, args.end_epoch)
 
         if len(sorted_files) < 2:
             print("Error: Could not find at least 2 files matching pattern 'model_epoch_{N}_adj_list.json'")
