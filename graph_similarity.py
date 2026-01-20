@@ -1,29 +1,16 @@
-print(0)
 import argparse
-print(1)
 import pathlib
-print(2)
 import re
-print(3)
 import sys
-print(4)
 import json
-print(5)
 import scripts
-print(6)
 import scipy.sparse.linalg
-print(7)
 import torch
-print(8)
 
 import numpy as np
-print(9)
 import networkx as nx
-print(10)
 import scipy.sparse as sp
-print(11)
 import mlp.dataset as dataset
-print(12)
 import matrix as mx
 
 print("Script is Running with Python version:", sys.version)
