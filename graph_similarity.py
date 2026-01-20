@@ -5,6 +5,7 @@ import sys
 import json
 import scripts
 import scipy.sparse.linalg
+import torch
 
 import numpy as np
 import networkx as nx
@@ -200,6 +201,10 @@ def main():
     model_architecture = [input_size, 4000, 1000, 4000, output_size]
     # model_architecture = [input_size, 64, 32, output_size]
     final_results = {}
+
+    print("CUDA available:", torch.cuda.is_available())
+    if torch.cuda.is_available():
+        print("GPU:", torch.cuda.get_device_name(0))
 
     # Lists to store ordered metrics
     summary_metrics = {
