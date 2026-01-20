@@ -13,6 +13,7 @@ import scipy.sparse as sp
 import mlp.dataset as dataset
 import matrix as mx
 
+print("Script is Running with Python version:", sys.version)
 
 def parse_args():
     desc = "Clean and convert .pth model files"
