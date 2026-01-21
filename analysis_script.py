@@ -42,7 +42,7 @@ def get_metric_config(metric_name):
 def load_metrics(json_path, config):
     """Dynamically loads the specific metric list from the JSON file."""
     if not json_path.exists():
-        print(f"Error: File not found - {json_path}")
+        print(f"Error: File not found - {json_path}", flush=True)
         sys.exit(1)
 
     with open(json_path, 'r') as f:
@@ -73,7 +73,7 @@ def load_metrics(json_path, config):
                 values.append(data[k][pair_key])
 
         if not values:
-            print(f"⚠️ Warning: Could not find metric '{list_key}' or '{pair_key}' in {json_path.name}")
+            print(f"⚠️ Warning: Could not find metric '{list_key}' or '{pair_key}' in {json_path.name}", flush=True)
 
         return values
 
@@ -121,7 +121,7 @@ def main():
     args = parser.parse_args()
 
     if args.labels and len(args.labels) != len(args.files):
-        print(f"Error: You provided {len(args.files)} files but {len(args.labels)} labels.")
+        print(f"Error: You provided {len(args.files)} files but {len(args.labels)} labels.", flush=True)
         sys.exit(1)
 
     config = get_metric_config(args.metric)
@@ -130,9 +130,9 @@ def main():
     labels = args.labels if args.labels else [f.stem for f in args.files]
     colors = ['blue', 'red', 'green', 'purple', 'orange']
 
-    print("-" * 50)
-    print(f"📊 Analyzing Metric: {config['title']}")
-    print("-" * 50)
+    print("-" * 50, flush=True)
+    print(f"📊 Analyzing Metric: {config['title']}", flush=True)
+    print("-" * 50, flush=True)
 
     plt.figure(figsize=(12, 7))
     stats_text = ""
@@ -158,7 +158,7 @@ def main():
             f"  Volatility: {stats['total_fluctuation']:.4f}\n"
         )
         stats_text += stats_str + "\n"
-        print(stats_str.strip())
+        print(stats_str.strip(), flush=True)
 
     plt.title(f"Structural Evolution: {config['title']}", fontsize=16)
     plt.xlabel("Comparison Step (Epochs)", fontsize=12)
@@ -172,7 +172,7 @@ def main():
     plt.tight_layout(rect=[0, 0, 0.9, 1])
 
     plt.savefig(output_path)
-    print(f"✅ Plot saved to: {output_path}")
+    print(f"✅ Plot saved to: {output_path}", flush=True)
 
 
 if __name__ == '__main__':
