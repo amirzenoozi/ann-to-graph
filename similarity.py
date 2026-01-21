@@ -1,10 +1,8 @@
-import sys
-print("Python started...", flush=True)
-
 import argparse
 import pathlib
 import re
 import json
+import sys
 import scripts
 import scipy.sparse.linalg
 
@@ -13,8 +11,6 @@ import networkx as nx
 import scipy.sparse as sp
 import mlp.dataset as dataset
 import matrix as mx
-
-print("Script is Running with Python version:", sys.version, flush=True)
 
 def parse_args():
     desc = "Clean and convert .pth model files"
@@ -213,21 +209,21 @@ def main():
     }
     # --- MODE 1: Folder Processing ---
     if args.folder and args.folder.exists() and args.folder.is_dir():
-        print(f"📂 Scanning folder: {args.folder}")
+        print(f"📂 Scanning folder: {args.folder}", flush=True)
 
         sorted_files = get_valid_files(args.folder, args.end_epoch)
 
         if len(sorted_files) < 2:
-            print("Error: Could not find at least 2 files matching pattern 'model_epoch_{N}_adj_list.json'")
+            print("Error: Could not find at least 2 files matching pattern 'model_epoch_{N}_adj_list.json'", flush=True)
             return
 
-        print(f"Found {len(sorted_files)} valid files matching pattern. Starting sequential comparison...")
+        print(f"Found {len(sorted_files)} valid files matching pattern. Starting sequential comparison...", flush=True)
 
         if args.reference_epoch is not None:
             ref_file = next((f for f in sorted_files if int(re.search(r'\d+', f.name).group()) == args.reference_epoch), None)
 
             if not ref_file:
-                print(f"Error: Reference epoch {args.reference_epoch} not found.")
+                print(f"Error: Reference epoch {args.reference_epoch} not found.", flush=True)
                 return
 
             current_file = ref_file
@@ -243,7 +239,7 @@ def main():
             curr_num = re.search(r'\d+', current_file.name).group()
             next_num = re.search(r'\d+', next_file.name).group()
 
-            print(f"Comparing Epoch {curr_num} vs Epoch {next_num}...")
+            print(f"Comparing Epoch {curr_num} vs Epoch {next_num}...", flush=True)
 
             next_adj = scripts.json_importer(next_file)
             next_G = mx.build_graph_from_adj_list(next_adj)
@@ -271,7 +267,7 @@ def main():
 
     # --- MODE 2: Single Pair Processing ---
     elif args.first_epoch and args.second_epoch:
-        print(f"📄 Processing single pair...")
+        print(f"📄 Processing single pair...", flush=True)
         res = process_single_pair(args.first_epoch, args.second_epoch, model_architecture)
 
         # Even for single pair, we format it similarly
@@ -284,17 +280,16 @@ def main():
         }
 
     else:
-        print("Error: Provide --folder OR (--first_epoch AND --second_epoch)")
+        print("Error: Provide --folder OR (--first_epoch AND --second_epoch)", flush=True)
         sys.exit(1)
 
     # --- Output ---
-    print("\n✅ Processing Complete.")
+    print("\n✅ Processing Complete.", flush=True)
 
     # Use the custom saver instead of scripts.json_exporter
     save_compact_json(final_results, args.output)
-    print(f"Results saved to: {args.output}")
+    print(f"Results saved to: {args.output}", flush=True)
 
 
 if __name__ == '__main__':
-    print(__name__, flush=True)
     main()
