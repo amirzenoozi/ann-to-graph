@@ -1,7 +1,9 @@
+import sys
+print("Python started...", flush=True)
+
 import argparse
 import pathlib
 import re
-import sys
 import json
 import scripts
 import scipy.sparse.linalg
@@ -12,7 +14,7 @@ import scipy.sparse as sp
 import mlp.dataset as dataset
 import matrix as mx
 
-print("Script is Running with Python version:", sys.version)
+print("Script is Running with Python version:", sys.version, flush=True)
 
 def parse_args():
     desc = "Clean and convert .pth model files"
@@ -294,4 +296,5 @@ def main():
 
 
 if __name__ == '__main__':
+    print(__name__, flush=True)
     main()
