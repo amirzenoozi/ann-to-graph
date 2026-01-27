@@ -117,6 +117,7 @@ def main():
     parser.add_argument('--labels', type=str, nargs='+', required=True, help='What is Their Labels?')
     parser.add_argument('--metric', type=str, default='jaccard', choices=['jaccard', 'common', 'union', 'deltacon'], help='Which Metric to Analyze?')
     parser.add_argument('--output', type=pathlib.Path, default=None, help='Where to Save the Analysis Plot? If omitted, saves beside the script.')
+    parser.add_argument('--ignore', type=str, default=None, help='ignore this epoch from plots')
 
     args = parser.parse_args()
 
@@ -142,6 +143,9 @@ def main():
         color = colors[i % len(colors)]
 
         metrics = load_metrics(file_path, config)
+        if args.ignore is not None:
+            metrics.pop(int(args.ignore))  # Ignore the specified epoch
+
         if not metrics:
             continue
 
