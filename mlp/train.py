@@ -454,15 +454,25 @@ def main(args):
     print(f'Test Precision: {evaluation_results["test_precision"]:.4f}')
     print(f'Test Recall: {evaluation_results["test_recall"]:.4f}')
     print(f'Test F1 Score: {evaluation_results["test_f1"]:.4f}')
-    print('Total Inference Time: ' + (f'{evaluation_results["total_inference_time"]:.6f} seconds' if evaluation_results["total_inference_time"] not in ("N/A", None, "") else '0.000000 seconds'))
-    print('Total Inference Energy: ' + (f'{evaluation_results["total_inference_energy"]:.6f} J' if evaluation_results["total_inference_energy"] not in ("N/A", None, "") else f'{evaluation_results["total_inference_energy"]} J'))
+    try:
+        print(f'Total Inference Time: {evaluation_results["total_inference_time"]:.6f} seconds')
+        print(f'Total Inference Energy: {evaluation_results["total_inference_energy"]:.6f} J')
+    except:
+        print('Total Inference Time: N/A')
+        print('Total Inference Energy: N/A')
     print(f'Total Number of Batches: {evaluation_results["num_batches"]}')
     print(f'Average Inference Time per Batch: {evaluation_results["avg_inference_time_per_batch"]:.6f} seconds')
-    print('Average Inference Energy per Batch: ' + (f'{evaluation_results["avg_inference_energy_per_batch"]:.6f} J' if evaluation_results["avg_inference_energy_per_batch"] not in ("N/A", None, "") else f'{evaluation_results["avg_inference_energy_per_batch"]} J'))
+    try:
+        print(f'Average Inference Energy per Batch: {evaluation_results["avg_inference_energy_per_batch"]:.6f} J')
+    except:
+        print('Average Inference Energy per Batch: N/A')
     print(f'Total Training Time: {total_training_time:.6f} seconds')
     print(f'Total Training CO2 Emissions: {total_training_co2}')
     print(f'Total Inference CO2 Emissions: {evaluation_results["total_inference_co2"]}')
-    print('pyRAPL Inference Energy: ' + (f'{evaluation_results["pyrapl_energy"]:.6f} J' if evaluation_results["pyrapl_energy"] not in ("N/A", None, "") else f'{evaluation_results["pyrapl_energy"]} J'))
+    try:
+        print(f'pyRAPL Inference Energy: {evaluation_results["pyrapl_energy"]:.6f} J')
+    except:
+        print('pyRAPL Inference Energy: N/A')
     print(f'FLOPs per Sample: {evaluation_results["flops_per_sample"]:.2e}')
     print(f'Total Samples: {evaluation_results["total_samples"]}')
     print(f'Total FLOPs: {evaluation_results["total_flops"]:.2e}')
