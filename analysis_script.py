@@ -93,9 +93,11 @@ def calculate_stability_stats(metrics, window=5):
     }
 
 
-def resolve_output_path(user_path, metric_name):
+def resolve_output_path(user_path, metric_name, prefix):
     """Determines the final output path based on user input and metric."""
     default_filename = f"analysis_{metric_name}.png"
+    if prefix is not None:
+        default_filename = f'{prefix}__{default_filename}'
 
     # Case 1: User did not provide path -> Save beside the script
     if user_path is None:
@@ -117,6 +119,7 @@ def main():
     parser.add_argument('--labels', type=str, nargs='+', required=True, help='What is Their Labels?')
     parser.add_argument('--metric', type=str, default='jaccard', choices=['jaccard', 'common', 'union', 'deltacon'], help='Which Metric to Analyze?')
     parser.add_argument('--output', type=pathlib.Path, default=None, help='Where to Save the Analysis Plot? If omitted, saves beside the script.')
+    parser.add_argument('--prefix', type=str, default=None, help='Custom name for the output file (overrides default naming).')
     parser.add_argument('--ignore', type=str, default=None, help='ignore this epoch from plots')
 
     args = parser.parse_args()
@@ -126,7 +129,7 @@ def main():
         sys.exit(1)
 
     config = get_metric_config(args.metric)
-    output_path = resolve_output_path(args.output, args.metric)
+    output_path = resolve_output_path(args.output, args.metric, args.prefix)
 
     labels = args.labels if args.labels else [f.stem for f in args.files]
     colors = ['blue', 'red', 'green', 'purple', 'orange']
@@ -170,8 +173,7 @@ def main():
     plt.grid(True, linestyle='--', alpha=0.6)
     plt.legend(fontsize=11)
 
-    plt.gcf().text(0.92, 0.5, stats_text.strip(), fontsize=9, va='center',
-                   bbox=dict(facecolor='white', alpha=0.9, boxstyle='round,pad=0.5', edgecolor='gray'))
+    plt.gcf().text(0.92, 0.5, stats_text.strip(), fontsize=9, va='center', bbox=dict(facecolor='white', alpha=0.9, boxstyle='round,pad=0.5', edgecolor='gray'))
 
     plt.tight_layout(rect=[0, 0, 0.9, 1])
 
