@@ -21,9 +21,11 @@ def parse_args():
     parser.add_argument('-P', '--folder', type=pathlib.Path, help="Folder containing a sequence of .json adj list files")
     parser.add_argument('-R', '--reference_epoch', type=int, default=None, help="The epoch number to use as a fixed reference for comparison")
     parser.add_argument('-E', '--end_epoch', type=int, default=None, help="The last epoch number to process (if processing a folder)")
+    parser.add_argument('-G', '--steps', type=int, default=1, help='How many steps to take between the two epochs (if processing a folder)')
 
     parser.add_argument('-O', '--output', type=pathlib.Path, default='graph_similarity_results.json', help="Path to save the results .json file")
     parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology'], help='What is The Dataset?')
+
 
     return parser.parse_args()
 
@@ -174,8 +176,8 @@ def compute_edge_overlap(G1, G2, architecture):
         "union_edges": len(union),
         "jaccard_similarity": round(len(intersection) / len(union), 4) if union else 0.0,
         "deltacon_similarity": round(deltacon_score, 4),
-        "differing_edges": list(edges_1 ^ edges_2),
-        "layerwise_common_edges": layerwise_common
+        "layerwise_common_edges": layerwise_common,
+        "differing_edges": list(edges_1 ^ edges_2)
     }
 
 
@@ -220,20 +222,29 @@ def main():
         print(f"Found {len(sorted_files)} valid files matching pattern. Starting sequential comparison...", flush=True)
 
         if args.reference_epoch is not None:
-            ref_file = next((f for f in sorted_files if int(re.search(r'\d+', f.name).group()) == args.reference_epoch), None)
+            # ref_file = next((f for f in sorted_files if int(re.search(r'\d+', f.name).group()) == args.reference_epoch), None)
+            ref_idx = next((i for i, f in enumerate(sorted_files) if int(re.search(r'\d+', f.name).group()) == args.reference_epoch), None)
 
-            if not ref_file:
+            if ref_idx is None:
                 print(f"Error: Reference epoch {args.reference_epoch} not found.", flush=True)
                 return
 
-            current_file = ref_file
-            files_to_process = sorted_files
+            current_file = sorted_files[ref_idx]
+            files_to_process_indices = [i for i in range(0, len(sorted_files), args.steps) if i != ref_idx]
         else:
             current_file = sorted_files[0]
-            files_to_process = sorted_files[1:]
+            files_to_process_indices = range(0, len(sorted_files), args.steps)
+
+        # Make Sure that we always have the last epoch in the list too
+        last_idx = len(sorted_files) - 1
+        if files_to_process_indices[-1] != last_idx:
+            files_to_process_indices.append(last_idx)
 
         current_adj = scripts.json_importer(current_file)
         current_G = mx.build_graph_from_adj_list(current_adj)
+
+        # List of Files to Process According to Step Size
+        files_to_process = [sorted_files[i] for i in files_to_process_indices]
 
         for next_file in files_to_process:
             curr_num = re.search(r'\d+', current_file.name).group()
