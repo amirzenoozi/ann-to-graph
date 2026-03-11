@@ -39,8 +39,8 @@ def get_metric_config(metric_name):
         }
 
 
-def load_metrics(json_path, config, step=1):
-    """Dynamically loads metrics, filtering for specific step gaps (e.g., 1_vs_4)."""
+def load_metrics(json_path, config):
+    """Dynamically loads the specific metric list from the JSON file."""
     if not json_path.exists():
         print(f"Error: File not found - {json_path}", flush=True)
         sys.exit(1)
@@ -48,39 +48,34 @@ def load_metrics(json_path, config, step=1):
     with open(json_path, 'r') as f:
         data = json.load(f)
 
+    list_key = config['list_key']
     pair_key = config['pair_key']
-    values = []
 
-    # Filter keys that match the pattern 'start_vs_end'
-    # and ensure the gap between 'end' and 'start' equals our step
-    valid_pairs = []
-    for k in data.keys():
-        if '_' in k and 'vs' in k:
-            parts = k.split('_')
-            if parts[0].isdigit() and parts[2].isdigit():
-                start, end = int(parts[0]), int(parts[2])
-                if (end - start) == step:
-                    valid_pairs.append((start, k))
+    # 1. Try loading from "summary_statistics" (Best case)
+    if "summary_statistics" in data and list_key in data["summary_statistics"]:
+        return data["summary_statistics"][list_key]
 
-    # Sort by the start epoch to keep the timeline linear
-    valid_pairs.sort(key=lambda x: x[0])
+    # 2. Try loading from root (Legacy format)
+    elif list_key in data:
+        return data[list_key]
 
-    # Now, ensure we are actually hopping correctly (1->4, 4->7...)
-    # If the user wants step=3, we shouldn't just take every gap of 3,
-    # we should take the chain starting from the first available epoch.
-    if valid_pairs:
-        current_epoch = valid_pairs[0][0]
-        for start, key in valid_pairs:
-            if start == current_epoch:
-                if isinstance(data[key], dict) and pair_key in data[key]:
-                    values.append(data[key][pair_key])
-                    # Move the expected start to the end of this window
-                    current_epoch = int(key.split('_')[2])
+    # 3. Fallback: Reconstruct list from individual pairs (e.g. "1_vs_2")
+    else:
+        values = []
+        # Sort keys numerically to ensure order (1_vs_2, 2_vs_3...)
+        sorted_keys = sorted(
+            [k for k in data.keys() if '_' in k and k.split('_')[0].isdigit()],
+            key=lambda x: int(x.split('_')[0])
+        )
 
-    if not values:
-        print(f"⚠️ Warning: No pairs found with step={step} in {json_path.name}", flush=True)
+        for k in sorted_keys:
+            if isinstance(data[k], dict) and pair_key in data[k]:
+                values.append(data[k][pair_key])
 
-    return values
+        if not values:
+            print(f"⚠️ Warning: Could not find metric '{list_key}' or '{pair_key}' in {json_path.name}", flush=True)
+
+        return values
 
 
 def calculate_stability_stats(metrics, window=5):
@@ -126,11 +121,8 @@ def main():
     parser.add_argument('--output', type=pathlib.Path, default=None, help='Where to Save the Analysis Plot? If omitted, saves beside the script.')
     parser.add_argument('--prefix', type=str, default=None, help='Custom name for the output file (overrides default naming).')
     parser.add_argument('--ignore', type=str, default=None, help='ignore this epoch from plots')
-    parser.add_argument('--steps', type=int, default=1, help='Add Steps to Sequential Comparison Plots')
 
     args = parser.parse_args()
-
-    step_size = int(args.steps) if args.steps else 1
 
     if args.labels and len(args.labels) != len(args.files):
         print(f"Error: You provided {len(args.files)} files but {len(args.labels)} labels.", flush=True)
@@ -153,17 +145,15 @@ def main():
         label = labels[i]
         color = colors[i % len(colors)]
 
-        metrics = load_metrics(file_path, config, step=step_size)
+        metrics = load_metrics(file_path, config)
         if args.ignore is not None:
-            metrics.pop(int(args.ignore))  # Ignore the specified epoch
+            metrics.pop(int(args.ignore))
 
         if not metrics:
             continue
 
         series = pd.Series(metrics)
         smooth_series = series.rolling(window=3, min_periods=1).mean()
-
-        x_axis = [1 + (j * step_size) for j in range(len(metrics))]
 
         plt.plot(metrics, color=color, alpha=0.2, linewidth=1)
         plt.plot(smooth_series, color=color, linewidth=2.5, label=label)
