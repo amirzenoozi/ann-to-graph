@@ -244,6 +244,7 @@ def main():
         current_G = mx.build_graph_from_adj_list(current_adj)
 
         # List of Files to Process According to Step Size
+        files_to_process_indices = list(files_to_process_indices)
         files_to_process = [sorted_files[i] for i in files_to_process_indices]
 
         for next_file in files_to_process:
