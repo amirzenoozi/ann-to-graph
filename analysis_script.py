@@ -53,10 +53,16 @@ def load_metrics(json_path, config):
 
     # 1. Try loading from "summary_statistics" (Best case)
     if "summary_statistics" in data and list_key in data["summary_statistics"]:
-        return data["summary_statistics"][list_key]
+        metrics = data["summary_statistics"][list_key]
+        if metrics and metrics[0] == 1.0:
+            metrics.pop(0)
+        return metrics
 
     # 2. Try loading from root (Legacy format)
     elif list_key in data:
+        metrics = data[list_key]
+        if metrics and metrics[0] == 1.0:
+            metrics.pop(0)
         return data[list_key]
 
     # 3. Fallback: Reconstruct list from individual pairs (e.g. "1_vs_2")
@@ -71,6 +77,10 @@ def load_metrics(json_path, config):
         for k in sorted_keys:
             if isinstance(data[k], dict) and pair_key in data[k]:
                 values.append(data[k][pair_key])
+
+        # Apply the same logic to the reconstructed list
+        if values and values[0] == 1.0:
+            values.pop(0)
 
         if not values:
             print(f"⚠️ Warning: Could not find metric '{list_key}' or '{pair_key}' in {json_path.name}", flush=True)
@@ -146,6 +156,11 @@ def main():
         color = colors[i % len(colors)]
 
         metrics = load_metrics(file_path, config)
+
+        print("-" * 50, flush=True)
+        print(f"📊 Number of Comparison Elements: {len(metrics)}", flush=True)
+        print("-" * 50, flush=True)
+
         if args.ignore is not None:
             metrics.pop(int(args.ignore))
 
