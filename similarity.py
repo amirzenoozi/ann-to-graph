@@ -198,8 +198,8 @@ def process_single_pair(file1, file2, model_architecture):
 def main():
     args = parse_args()
     input_size, output_size = dataset.return_dataset_shape(args.dataset)
-    # model_architecture = [input_size, 4000, 1000, 4000, output_size]
-    model_architecture = [input_size, 64, 32, output_size]
+    model_architecture = [input_size, 4000, 1000, 4000, output_size]
+    # model_architecture = [input_size, 64, 32, output_size]
     final_results = {}
 
     # Lists to store ordered metrics
