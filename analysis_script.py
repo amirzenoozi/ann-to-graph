@@ -132,6 +132,7 @@ def main():
     parser.add_argument('--prefix', type=str, default=None, help='Custom name for the output file (overrides default naming).')
     parser.add_argument('--ignore', type=str, default=None, help='ignore this epoch from plots')
     parser.add_argument('--ymax', type=float, default=0.5, help='Set the maximum y-axis value for the plot.')
+    parser.add_argument('--ymin', type=float, default=0, help='Set the minimum y-axis value for the plot.')
 
     args = parser.parse_args()
 
@@ -185,7 +186,9 @@ def main():
         # print(stats_str.strip(), flush=True)
 
     # 1. Set Y-Axis Range (Adjust 0.0 and 1.0 to your preferred min/max)
-    plt.ylim(0, args.ymax if args.ymax is not None else 0.5)
+    plt_ymin = args.ymin if args.ymin is not None else 0
+    plt_ymax = args.ymax if args.ymax is not None else 0.5
+    plt.ylim(plt_ymin, plt_ymax)
 
     # 2. Make numbers (ticks) larger and bolder
     plt.xticks(fontsize=14, fontweight='bold')
