@@ -131,6 +131,7 @@ def main():
     parser.add_argument('--output', type=pathlib.Path, default=None, help='Where to Save the Analysis Plot? If omitted, saves beside the script.')
     parser.add_argument('--prefix', type=str, default=None, help='Custom name for the output file (overrides default naming).')
     parser.add_argument('--ignore', type=str, default=None, help='ignore this epoch from plots')
+    parser.add_argument('--ymax', type=float, default=0.5, help='Set the maximum y-axis value for the plot.')
 
     args = parser.parse_args()
 
@@ -148,6 +149,7 @@ def main():
     print(f"📊 Analyzing Metric: {config['title']}", flush=True)
     print("-" * 50, flush=True)
 
+    plt.rcParams.update({'font.size': 14})
     plt.figure(figsize=(12, 7))
     stats_text = ""
 
@@ -171,26 +173,36 @@ def main():
         smooth_series = series.rolling(window=3, min_periods=1).mean()
 
         plt.plot(metrics, color=color, alpha=0.2, linewidth=1)
-        plt.plot(smooth_series, color=color, linewidth=2.5, label=label)
+        plt.plot(smooth_series, color=color, linewidth=3, label=label)
 
-        stats = calculate_stability_stats(metrics)
-        stats_str = (
-            f"[{label.upper()}]\n"
-            f"  Final Mean: {stats['mean_final']:.4f}\n"
-            f"  Volatility: {stats['total_fluctuation']:.4f}\n"
-        )
-        stats_text += stats_str + "\n"
-        print(stats_str.strip(), flush=True)
+        # stats = calculate_stability_stats(metrics)
+        # stats_str = (
+        #     f"[{label.upper()}]\n"
+        #     f"  Final Mean: {stats['mean_final']:.4f}\n"
+        #     f"  Volatility: {stats['total_fluctuation']:.4f}\n"
+        # )
+        # stats_text += stats_str + "\n"
+        # print(stats_str.strip(), flush=True)
 
-    plt.title(f"Structural Evolution: {config['title']}", fontsize=16)
-    plt.xlabel("Comparison Step (Epochs)", fontsize=12)
-    plt.ylabel(config['ylabel'], fontsize=12)
+    # 1. Set Y-Axis Range (Adjust 0.0 and 1.0 to your preferred min/max)
+    plt.ylim(0, args.ymax if args.ymax is not None else 0.5)
+
+    # 2. Make numbers (ticks) larger and bolder
+    plt.xticks(fontsize=14, fontweight='bold')
+    plt.yticks(fontsize=14, fontweight='bold')
+
+    # plt.title(f"Structural Evolution: {config['title']}", fontsize=18, fontweight='bold')
+    plt.xlabel("Comparison Step (Epochs)", fontsize=14, fontweight='bold')
+    plt.ylabel(config['ylabel'], fontsize=14, fontweight='bold')
+
     plt.grid(True, linestyle='--', alpha=0.6)
-    plt.legend(fontsize=11)
 
-    plt.gcf().text(0.92, 0.5, stats_text.strip(), fontsize=9, va='center', bbox=dict(facecolor='white', alpha=0.9, boxstyle='round,pad=0.5', edgecolor='gray'))
+    # 3. Legend adjustment to prevent overlap
+    plt.legend(fontsize=12, loc='best', frameon=True)
 
-    plt.tight_layout(rect=[0, 0, 0.9, 1])
+    # plt.gcf().text(0.92, 0.5, stats_text.strip(), fontsize=9, va='center', bbox=dict(facecolor='white', alpha=0.9, boxstyle='round,pad=0.5', edgecolor='gray'))
+
+    plt.tight_layout()
 
     plt.savefig(output_path)
     print(f"✅ Plot saved to: {output_path}", flush=True)
