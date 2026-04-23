@@ -67,6 +67,12 @@ def return_dataset_shape(dataset):
         # Classes: 0-9 = 10
         return 784, 10
 
+    elif dataset.lower() == 'fmnist':
+        # MNIST is 28x28 grayscale images
+        # Features: 28 * 28 = 784
+        # Classes: 0-9 = 10
+        return 784, 10
+
     dataset_id_map = {
         'breast': 17,
         'dermatology': 33,
@@ -103,6 +109,35 @@ def uci_dataset_loader(dataset, batch_size=64, train_subset_size=None):
 
         train_set = datasets.MNIST(root=dataset_path, train=True, download=True, transform=transform)
         test_set = datasets.MNIST(root=dataset_path, train=False, download=True, transform=transform)
+
+        # Flatten images: (N, 28, 28) -> (N, 784)
+        X_train_raw = train_set.data.numpy().reshape(-1, 28 * 28)
+        y_train_raw = train_set.targets.numpy()
+        X_test_raw = test_set.data.numpy().reshape(-1, 28 * 28)
+        y_test_raw = test_set.targets.numpy()
+
+        # Concatenate them to treat as a single pool (to respect your custom split logic later)
+        X = np.concatenate((X_train_raw, X_test_raw), axis=0)
+        y = np.concatenate((y_train_raw, y_test_raw), axis=0)
+
+        # Convert to Pandas/Series to match the expected format of the downstream code
+        X = pd.DataFrame(X)
+        y = pd.Series(y)
+
+    elif dataset.lower() == 'fmnist':
+        # Download and load the standard FashionMNIST splits
+        transform = transforms.Compose([
+            transforms.ToTensor(),
+            transforms.Normalize((0.5,), (0.5,))
+        ])
+
+        if (os.path.exists('/data/users/adouzandehzenoozi/Datasets')):
+            dataset_path = '/data/users/adouzandehzenoozi/Datasets'
+        else:
+            dataset_path = './Datasets'
+
+        train_set = datasets.FashionMNIST(root=dataset_path, train=True, download=True, transform=transform)
+        test_set = datasets.FashionMNIST(root=dataset_path, train=False, download=True, transform=transform)
 
         # Flatten images: (N, 28, 28) -> (N, 784)
         X_train_raw = train_set.data.numpy().reshape(-1, 28 * 28)

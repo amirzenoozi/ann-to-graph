@@ -52,7 +52,7 @@ def parse_args():
     parser.add_argument('-E', '--epochs', type=int, default=10, help='Number of epochs to train the model: Default is 10')
     parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 4')
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
-    parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology'], help='What is The Dataset?')
+    parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology', 'fmnist'], help='What is The Dataset?')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos', 'l1-erdos'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
@@ -197,7 +197,7 @@ def main(args):
     input_size, output_size = dataset_utils.return_dataset_shape(args.dataset)
 
     # Initialize the model, loss function, and optimizer
-    model = Main9000MLP(input_size, output_size, args.random_init).to(device)
+    model = Main96MLP(input_size, output_size, args.random_init).to(device)
     if has_pyrapl:
         monitor = ZeusMonitor(gpu_indices=[0])
 
@@ -439,7 +439,7 @@ def main(args):
         cleaned_state_dict = pmethods.convert_state_dict_dtype(cleaned_state_dict, dtype=dtype_mapping[args.dtype])
 
     # Load the cleaned state_dict into the model
-    test_model = Main9000MLP(input_size, output_size).to(args.test_device)
+    test_model = Main96MLP(input_size, output_size).to(args.test_device)
     test_model.load_state_dict(cleaned_state_dict)
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     if has_pyrapl:
