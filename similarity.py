@@ -24,7 +24,7 @@ def parse_args():
     parser.add_argument('-G', '--steps', type=int, default=1, help='How many steps to take between the two epochs (if processing a folder)')
 
     parser.add_argument('-O', '--output', type=pathlib.Path, default='graph_similarity_results.json', help="Path to save the results .json file")
-    parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology'], help='What is The Dataset?')
+    parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology', 'fmnist'], help='What is The Dataset?')
 
 
     return parser.parse_args()
@@ -198,8 +198,8 @@ def process_single_pair(file1, file2, model_architecture):
 def main():
     args = parse_args()
     input_size, output_size = dataset.return_dataset_shape(args.dataset)
-    model_architecture = [input_size, 4000, 1000, 4000, output_size]
-    # model_architecture = [input_size, 64, 32, output_size]
+    # model_architecture = [input_size, 4000, 1000, 4000, output_size]
+    model_architecture = [input_size, 64, 32, output_size]
     final_results = {}
 
     # Lists to store ordered metrics
