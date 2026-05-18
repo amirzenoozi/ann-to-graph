@@ -283,7 +283,7 @@ def main(args):
         ])
     elif args.dataset in ['emnist', 'emnist_class']:
         transform = transforms.Compose([
-            transforms.Grayscale(num_output_channels=3),
+            transforms.Grayscale(num_output_channels=1),
             transforms.Resize((32, 32)),
             transforms.RandomRotation(0),
             transforms.ToTensor(),
