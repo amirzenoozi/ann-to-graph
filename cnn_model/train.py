@@ -404,7 +404,7 @@ def main(args):
         'food101': 32,
         'octmnist': 32,
     }
-    model = NewModifiedCNN(input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
+    model = NewModifiedCNN(input_size[args.dataset], output_size[args.dataset], img_size[args.dataset]).to(device)
     # model = ModifiedCNN(args.arch, input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
     # model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
@@ -694,7 +694,7 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = NewModifiedCNN(input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
+    test_model = NewModifiedCNN(input_size[args.dataset], output_size[args.dataset], img_size[args.dataset]).to(device)
     # test_model = ModifiedCNN(args.arch, input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
     # test_model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
