@@ -21,6 +21,7 @@ from torch.utils.data import DataLoader, random_split
 from torchvision import datasets, transforms
 from torch.multiprocessing import freeze_support
 from model import ModifiedCNN
+from fl_model import NewModifiedCNN
 from erdos_renyi_pruning import ErdosRenyiPruningMethod
 from early_stopping import EarlyStopping
 
@@ -403,7 +404,8 @@ def main(args):
         'food101': 32,
         'octmnist': 32,
     }
-    model = ModifiedCNN(args.arch, input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
+    model = NewModifiedCNN(input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
+    # model = ModifiedCNN(args.arch, input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
     # model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
     monitor = ZeusMonitor(gpu_indices=[0])
 
@@ -692,7 +694,8 @@ def main(args):
         torch.save(model.state_dict(), checkpoint_path)
 
     # Test loop (after training is complete)
-    test_model = ModifiedCNN(args.arch, input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
+    test_model = NewModifiedCNN(input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
+    # test_model = ModifiedCNN(args.arch, input_size[args.dataset], hidden_size, output_size[args.dataset], img_size[args.dataset]).to(device)
     # test_model = timm.create_model(args.arch, pretrained=True, num_classes=output_size[args.dataset]).to(device)
     # if args.pruning_type in ['none', 'manual', 'before', 'erdos']:
     #     try:
