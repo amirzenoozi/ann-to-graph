@@ -1,0 +1,107 @@
+#!/bin/bash
+
+#SBATCH --ntasks=4
+#SBATCH --mem=64G
+#SBATCH --job-name=Dense_vs_Set_vs_Fuzzy
+#SBATCH --partition=gpu-pre
+#SBATCH --account=ann-to-graph
+#SBATCH --time=6:00:00
+#SBATCH --output=Dataset-MNIST__Sparsity-80__Dense-Set-Fuzzy-%j.out
+#SBATCH --error=Dataset-MNIST__Sparsity-80__Dense-Set-Fuzzy-%j.err
+#SBATCH --gres=gpu:a100-sxm4-80gb
+#SBATCH --exclude=hpcsgn04
+
+# initialize environment-modules (login shells get this via /etc/profile.d/profile.sh;
+# sbatch jobs don't when submitted from a non-login shell).
+# NOTE: must come AFTER all #SBATCH lines - sbatch stops parsing directives at the
+# first non-comment line (that is why 'set -e' here used to break the directives).
+. /opt/share/modules/init/bash
+
+# python block-buffers stdout when redirected to a file (the slurm .out), so epoch
+# prints without flush=True would only appear at process exit - unbuffer everything
+export PYTHONUNBUFFERED=1
+
+
+# Access the custom argument passed from the command line
+RUN_NUM=$1  # $1 will hold the value passed for --number
+
+# Check if RUN_NUM was provided, otherwise default to 1
+if [ -z "$RUN_NUM" ]; then
+    RUN_NUM=1
+    echo "No RUN_NUM provided. Defaulting to $RUN_NUM."
+else
+    echo "Received RUN_NUM: $RUN_NUM"
+fi
+
+
+echo "1. Load Modules"
+module load /opt/share/modulefiles/languages/python/py-pip-22.2.2-gcc-12.1.0-linux-ubuntu22.04-zen2
+module load /opt/share/modulefiles/languages/python/3.10.8-aocc-3.2.0-linux-ubuntu22.04-zen2
+module load /opt/share/modulefiles/libs/cuda/11.8
+
+
+echo "2. Prepare Environment"
+cd ann-to-graph/
+# NOTE: the venv (.venv) is a mismatched python-3.12 copy that cannot import torch;
+# jobs run off the module python 3.10.8 + ~/.local user site (torch 2.4.0+cu118 there).
+export PYTHONPATH=/home/clusterusers/adouzandehzenoozi/ann-to-graph
+# Install runtime dependencies needed by train.py / main.py (torch uses the cu118 build for the cluster GPU)
+python -m pip install numpy matplotlib scikit-learn scipy pandas networkx tqdm
+python -m pip install zeus-ml codecarbon ucimlrepo pyRAPL yaspin
+
+# torch bundles its own CUDA runtime; the cuda/11.8 module's libcuda stub can shadow
+# the real driver and make torch.cuda.is_available() return False on the GPU node.
+module unload /opt/share/modulefiles/libs/cuda/11.8 || true
+python -c "import torch; print('preflight | torch', torch.__version__, '| cuda available:', torch.cuda.is_available())"
+
+echo "3. Start Training..."
+# cd mlp/
+
+
+echo "========================="
+echo "Training Dense (none)..."
+echo "========================="
+python mlp/train.py -E 60 -P none -S 0.0 -L 0.001 -B 32 -D mnist -M "/data/users/adouzandehzenoozi/AnnToGraph/" -T "cpu"
+
+
+
+echo "========================="
+echo "Training SET (erdos)..."
+echo "========================="
+python mlp/train.py -E 60 -P erdos -S 0.8 -L 0.001 -B 32 -D mnist -M "/data/users/adouzandehzenoozi/AnnToGraph/" -T "cpu" -Y "float16"
+
+
+
+echo "========================="
+echo "Training SET (l1-erdos)..."
+echo "========================="
+python mlp/train.py -E 60 -P l1-erdos -S 0.8 -L 0.001 -B 32 -D mnist -M "/data/users/adouzandehzenoozi/AnnToGraph/" -T "cpu" -Y "float16"
+
+
+
+echo "========================="
+echo "Training Fuzzy..."
+echo "========================="
+python mlp/train.py -E 60 -P fuzzy -S 0.8 -L 0.001 -B 32 -D mnist -M "/data/users/adouzandehzenoozi/AnnToGraph/" -T "cpu" -Y "float16" -F 0.2 -H 5 --min_active_rate 0.05 --max_active_rate 0.20 --w_small_q1 0.2 --w_small_q2 0.6
+
+
+
+echo "4. Copy The Files To Server"
+OUTPUT_FILE="/home/clusterusers/adouzandehzenoozi/Dataset-MNIST__Sparsity-80__Dense-Set-Fuzzy-${SLURM_JOB_ID}.out"
+
+# Extract matches into an array (e.g., from lines like "Model saved to: path/to/file")
+#mapfile -t FILE_PATHS < <(grep "Checkpoints saved in:" "$OUTPUT_FILE" | awk '{print $NF}' | head -n 4)
+
+# Check how many matches were found
+#echo "Found ${#FILE_PATHS[@]} matching file paths"
+
+# Now run a specific command for each item using its index
+#echo "Running individual scp commands:"
+
+#scp "${FILE_PATHS[0]}/model.json" root@65.21.60.8:/root/unibz_plos/mnist/large/global_80_dense_model_${RUN_NUM}.json
+#scp "${FILE_PATHS[1]}/model.json" root@65.21.60.8:/root/unibz_plos/mnist/large/global_80_erdos_model_${RUN_NUM}.json
+#scp "${FILE_PATHS[2]}/model.json" root@65.21.60.8:/root/unibz_plos/mnist/large/global_80_l1erdos_model_${RUN_NUM}.json
+#scp "${FILE_PATHS[3]}/model.json" root@65.21.60.8:/root/unibz_plos/mnist/large/global_80_fuzzy_model_${RUN_NUM}.json
+
+
+echo "5. Job Finished!"
