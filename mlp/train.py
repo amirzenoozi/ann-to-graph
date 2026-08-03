@@ -11,6 +11,7 @@ import torch.nn as nn
 import torch.optim as optim
 import matplotlib.pyplot as plt
 import mlp.pruning_methods as pmethods
+import mlp.fuzzy_pruning as fuzzy
 import mlp.dataset as dataset_utils
 
 from codecarbon import EmissionsTracker
@@ -53,7 +54,7 @@ def parse_args():
     parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 4')
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology', 'fmnist'], help='What is The Dataset?')
-    parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos', 'l1-erdos'])
+    parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos', 'l1-erdos', 'fuzzy'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-T', '--test_device', type=str, default='cuda', help='Device to evaluate the model on: Default is cuda')
@@ -61,6 +62,11 @@ def parse_args():
     parser.add_argument('-Y', '--dtype', type=str, default='float32', choices=['float32', 'float16', 'bfloat16', 'int8'], help='Set model weight dtype at test time (float32 or float16)')
     parser.add_argument('-R', '--random_init', type=bool, default=False, help='Use random initialization for the model weights: Default is False')
     parser.add_argument('-Q', '--samples', type=int, default=0, help='Dataset Total Samples')
+    parser.add_argument('-H', '--history_len', type=int, default=5, help='Activity history window in epochs (fuzzy pruning): Default is 5')
+    parser.add_argument('--min_active_rate', type=float, default=0.05, help='Firing rate below this => fully "rarely active" (fuzzy pruning): Default is 0.05')
+    parser.add_argument('--max_active_rate', type=float, default=0.20, help='Firing rate above this => not "rarely active" (fuzzy pruning): Default is 0.20')
+    parser.add_argument('--w_small_q1', type=float, default=0.2, help='Quantile anchor for "weight is small" mu=1 (fuzzy pruning): Default is 0.2')
+    parser.add_argument('--w_small_q2', type=float, default=0.6, help='Quantile anchor for "weight is small" mu=0 (fuzzy pruning): Default is 0.6')
 
     return parser.parse_args()
 
@@ -209,6 +215,12 @@ def main(args):
         model = pmethods.l1_pruning_technique(model, args.sparsity)
     elif args.pruning_type == 'erdos':
         model = pmethods.erdos_renyi_initiate_model(model, args.sparsity)
+    elif args.pruning_type == 'fuzzy':
+        model = pmethods.erdos_renyi_initiate_model(model, args.sparsity)
+
+    fuzzy_tracker = None
+    if args.pruning_type == 'fuzzy':
+        fuzzy_tracker = fuzzy.ActivityTracker(model, history_len=args.history_len, min_rate=args.min_active_rate, max_rate=args.max_active_rate)
 
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.Adam(model.parameters(), lr=args.learning_rate)
@@ -223,6 +235,7 @@ def main(args):
         'erdos': 'ErdosRenyi',
         'after': 'PostTraining',
         'l1-erdos': 'L1WithSET',
+        'fuzzy': 'FuzzySet',
     }
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
     target_folder_name = f'Dataset-UCI-{args.dataset}__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
@@ -280,7 +293,10 @@ def main(args):
         model.train()
 
         # Calculate current sparsity level based on schedule
-        if ['manual', 'erdos', 'l1-erdos'].count(args.pruning_type) > 0:
+        if args.pruning_type == 'fuzzy':
+            if fuzzy_tracker.is_warm():
+                model = fuzzy.modify_weights_with_fuzzy(model, fuzzy_tracker, args.set_fraction, args.w_small_q1, args.w_small_q2)
+        elif ['manual', 'erdos', 'l1-erdos'].count(args.pruning_type) > 0:
             model = pmethods.modify_weights_with_set(model, args.set_fraction)
 
         total_loss = 0
@@ -311,6 +327,9 @@ def main(args):
         epoch_training_time = time.time() - epoch_start_time
         total_training_time += epoch_training_time
         total_training_co2 += training_co2_tracker.stop()
+
+        if fuzzy_tracker is not None:
+            fuzzy_tracker.end_epoch()
 
         # End energy for the current epoch
         if has_pyrapl:
@@ -438,9 +457,22 @@ def main(args):
         }
         cleaned_state_dict = pmethods.convert_state_dict_dtype(cleaned_state_dict, dtype=dtype_mapping[args.dtype])
 
-    # Load the cleaned state_dict into the model
+    # Save a sparse (nonzero-only) version of the model to reduce file size
+    sparse_state_dict = {
+        k: v.to_sparse() if v.ndim >= 2 else v
+        for k, v in cleaned_state_dict.items()
+    }
+    sparse_path = os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed_sparse.pth')
+    torch.save(sparse_state_dict, sparse_path)
+
+    # Load the sparse file for the test phase and densify it back into the model
     test_model = Main9000MLP(input_size, output_size).to(args.test_device)
-    test_model.load_state_dict(cleaned_state_dict)
+    sparse_state_dict = torch.load(sparse_path, weights_only=True)
+    dense_state_dict = {
+        k: v.to_dense() if v.is_sparse else v
+        for k, v in sparse_state_dict.items()
+    }
+    test_model.load_state_dict(dense_state_dict)
     torch.save(test_model.state_dict(), os.path.join(target_directory, f'model_epoch_{args.epochs}_compressed.pth'))
     if has_pyrapl:
         py_rapl_test = pyRAPL.Measurement('inference')
