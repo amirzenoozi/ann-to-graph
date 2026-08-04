@@ -2,6 +2,7 @@ import argparse
 import os
 import pathlib
 import platform
+import sys
 
 import torch
 import json
@@ -195,6 +196,8 @@ def evaluate_model(model, test_loader, device, monitor, input_size, measurement)
 
 
 def main(args):
+    sys.stdout.reconfigure(line_buffering=True)
+
     # Check if GPU is available
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
@@ -466,8 +469,9 @@ def main(args):
     torch.save(sparse_state_dict, sparse_path)
 
     # Load the sparse file for the test phase and densify it back into the model
+    # NOTE: weights_only=True cannot load sparse tensors on torch < 2.3, so plain load (file is self-produced)
     test_model = Main9000MLP(input_size, output_size).to(args.test_device)
-    sparse_state_dict = torch.load(sparse_path, weights_only=True)
+    sparse_state_dict = torch.load(sparse_path)
     dense_state_dict = {
         k: v.to_dense() if v.is_sparse else v
         for k, v in sparse_state_dict.items()
