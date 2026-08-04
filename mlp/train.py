@@ -27,8 +27,8 @@ from mlp.early_stopping import EarlyStopping
 
 # Set random seed for reproducibility
 random_seed = int(time.time())
-# torch.manual_seed(random_seed)
-torch.manual_seed(42)
+torch.manual_seed(random_seed)
+# torch.manual_seed(42)
 
 # Hyperparameters
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
