@@ -143,8 +143,10 @@ def modify_weights_with_fuzzy(model, tracker, set_fraction=0.2, q_low=0.2, q_hig
             alive_scores = score[alive_idx]
             alive_abs = weight_orig[alive_idx].abs()
             k = min(num_to_prune, alive_scores.numel())
-            # lexsort: primary key = -score (descending), secondary = |w| ascending
-            chosen = torch.lexsort((alive_abs, -alive_scores))[:k]
+            # sort by score descending, tie-break by |w| ascending (two stable argsorts)
+            order = torch.argsort(alive_abs, stable=True)
+            order = order[torch.argsort(-alive_scores[order], stable=True)]
+            chosen = order[:k]
             rows = alive_idx[0][chosen]
             cols = alive_idx[1][chosen]
             weight_mask.index_put_((rows, cols), torch.zeros(k, dtype=weight_mask.dtype, device=device))
