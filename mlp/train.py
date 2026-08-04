@@ -298,7 +298,8 @@ def main(args):
         # Calculate current sparsity level based on schedule
         if args.pruning_type == 'fuzzy':
             if fuzzy_tracker.is_warm():
-                model = fuzzy.modify_weights_with_fuzzy(model, fuzzy_tracker, args.set_fraction, args.w_small_q1, args.w_small_q2)
+                verbose = (epoch == args.history_len)
+                model = fuzzy.modify_weights_with_fuzzy(model, fuzzy_tracker, args.set_fraction, args.w_small_q1, args.w_small_q2, verbose=verbose)
         elif ['manual', 'erdos', 'l1-erdos'].count(args.pruning_type) > 0:
             model = pmethods.modify_weights_with_set(model, args.set_fraction)
 

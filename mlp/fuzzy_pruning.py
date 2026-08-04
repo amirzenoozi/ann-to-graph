@@ -8,9 +8,11 @@ class ActivityTracker:
     Tracks per-node firing rates of each nn.Linear layer's inputs across
     training epochs, keeping a sliding history window.
 
-    The input of layer k is the post-activation output of layer k-1 (or the
-    raw features for the first layer), so a forward_pre_hook on each Linear
-    captures exactly the activations that feed its incoming connections.
+    The activity of the source nodes of layer k is the post-activation output
+    of layer k-1 (or the raw features for the first layer). To measure it
+    pre-dropout, the tracker hooks the output of the ReLU that precedes each
+    Linear (a forward_pre_hook on the Linear itself would see the dropout-masked
+    tensor and systematically under-estimate firing rates).
     """
 
     def __init__(self, model, history_len=5, min_rate=0.05, max_rate=0.2, activity_epsilon=1e-6):
@@ -22,21 +24,37 @@ class ActivityTracker:
         self.epoch_counts = {}
         self.epoch_batches = {}
         self.history = {}
+        last_activation = None
         for name, module in model.named_modules():
             if isinstance(module, nn.Linear):
                 self.epoch_counts[name] = torch.zeros(module.in_features, device=module.weight.device)
                 self.epoch_batches[name] = 0
                 self.history[name] = deque(maxlen=history_len)
-                self._hooks.append(module.register_forward_pre_hook(self._make_hook(name)))
+                if last_activation is not None:
+                    self._hooks.append(last_activation.register_forward_hook(self._make_activation_hook(name)))
+                    last_activation = None
+                else:
+                    self._hooks.append(module.register_forward_pre_hook(self._make_input_hook(name)))
+            elif isinstance(module, nn.ReLU):
+                last_activation = module
 
-    def _make_hook(self, name):
+    def _accumulate(self, name, x):
+        active = (x.abs() > self.activity_epsilon).float().mean(dim=0)
+        self.epoch_counts[name] = self.epoch_counts[name].to(x.device) + active
+        self.epoch_batches[name] += 1
+
+    def _make_input_hook(self, name):
         def hook(module, input):
             if not module.training:
                 return
-            x = input[0].detach()
-            active = (x.abs() > self.activity_epsilon).float().mean(dim=0)
-            self.epoch_counts[name] = self.epoch_counts[name].to(x.device) + active
-            self.epoch_batches[name] += 1
+            self._accumulate(name, input[0].detach())
+        return hook
+
+    def _make_activation_hook(self, name):
+        def hook(module, input, output):
+            if not module.training:
+                return
+            self._accumulate(name, output.detach())
         return hook
 
     def end_epoch(self):
@@ -93,12 +111,17 @@ def fuzzy_remove_score(weight_orig, mask, inactivity_mu, q_low=0.2, q_high=0.6):
     return torch.minimum(w_mu, inactivity_mu.unsqueeze(0))
 
 
-def modify_weights_with_fuzzy(model, tracker, set_fraction=0.2, q_low=0.2, q_high=0.6):
+def modify_weights_with_fuzzy(model, tracker, set_fraction=0.2, q_low=0.2, q_high=0.6, verbose=False):
     """
     Fuzzy variant of modify_weights_with_set: each epoch, prune the alive
     connections with the highest fuzzy removal score (small weight AND rarely
     active source node), then revive the same number of random dead positions.
     Sparsity stays constant; only the topology evolves.
+
+    Ties in the fuzzy score are broken by weight magnitude (smallest first),
+    so when the activity signal is uninformative (e.g. most nodes fire above
+    max_rate and every alive edge scores 0) the method degrades gracefully to
+    SET's magnitude-based removal instead of pruning arbitrary edges.
     """
     with torch.no_grad():
         for name, module in model.named_modules():
@@ -118,8 +141,10 @@ def modify_weights_with_fuzzy(model, tracker, set_fraction=0.2, q_low=0.2, q_hig
                 continue
 
             alive_scores = score[alive_idx]
+            alive_abs = weight_orig[alive_idx].abs()
             k = min(num_to_prune, alive_scores.numel())
-            chosen = torch.topk(alive_scores, k).indices
+            # lexsort: primary key = -score (descending), secondary = |w| ascending
+            chosen = torch.lexsort((alive_abs, -alive_scores))[:k]
             rows = alive_idx[0][chosen]
             cols = alive_idx[1][chosen]
             weight_mask.index_put_((rows, cols), torch.zeros(k, dtype=weight_mask.dtype, device=device))
@@ -131,4 +156,13 @@ def modify_weights_with_fuzzy(model, tracker, set_fraction=0.2, q_low=0.2, q_hig
                 revive_rows = zero_idx[0][pick]
                 revive_cols = zero_idx[1][pick]
                 weight_mask.index_put_((revive_rows, revive_cols), torch.ones(num_revive, dtype=weight_mask.dtype, device=device))
+
+            if verbose:
+                rate = tracker.aggregate_rate(name)
+                tie_frac = (alive_scores == 0).float().mean().item() if alive_scores.numel() else 0.0
+                print(f'[fuzzy] {name}: mean_rate={rate.mean().item():.4f} '
+                      f'below_min={(rate <= tracker.min_rate).float().mean().item() * 100:.1f}% '
+                      f'above_max={(rate > tracker.max_rate).float().mean().item() * 100:.1f}% '
+                      f'zero_score_ties={tie_frac * 100:.1f}% '
+                      f'pruned={k}/{alive_scores.numel()}')
     return model
