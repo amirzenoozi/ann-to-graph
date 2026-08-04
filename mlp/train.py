@@ -206,7 +206,7 @@ def main(args):
     input_size, output_size = dataset_utils.return_dataset_shape(args.dataset)
 
     # Initialize the model, loss function, and optimizer
-    model = Main9000MLP(input_size, output_size, args.random_init).to(device)
+    model = Main96MLP(input_size, output_size, args.random_init).to(device)
     if has_pyrapl:
         monitor = ZeusMonitor(gpu_indices=[0])
 
@@ -470,7 +470,7 @@ def main(args):
 
     # Load the sparse file for the test phase and densify it back into the model
     # NOTE: weights_only=True cannot load sparse tensors on torch < 2.3, so plain load (file is self-produced)
-    test_model = Main9000MLP(input_size, output_size).to(args.test_device)
+    test_model = Main96MLP(input_size, output_size).to(args.test_device)
     sparse_state_dict = torch.load(sparse_path)
     dense_state_dict = {
         k: v.to_dense() if v.is_sparse else v
