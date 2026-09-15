@@ -13,7 +13,7 @@ import mlp.dataset as dataset_utils
 import mlp.pruning_methods as pmethods
 
 from datetime import datetime
-from mlp.model_96 import Main96MLP
+from mlp.model_384 import Main384MLP
 
 
 def parse_args():
@@ -147,7 +147,7 @@ def main(args):
     train_loader, test_loader, _ = dataset_utils.uci_dataset_loader(args.dataset, args.batch_size, train_subset_size=None if (args.samples == 0) else args.samples)
     input_size, output_size = dataset_utils.return_dataset_shape(args.dataset)
 
-    model = Main96MLP(input_size, output_size, args.random_init).to(device)
+    model = Main384MLP(input_size, output_size, args.random_init).to(device)
 
     if args.pruning_type == 'before':
         model = pmethods.l1_pruning_technique(model, args.sparsity)
