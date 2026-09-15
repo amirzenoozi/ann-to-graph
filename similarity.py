@@ -24,7 +24,7 @@ def parse_args():
     parser.add_argument('-G', '--steps', type=int, default=1, help='How many steps to take between the two epochs (if processing a folder)')
 
     parser.add_argument('-O', '--output', type=pathlib.Path, default='graph_similarity_results.json', help="Path to save the results .json file")
-    parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology', 'fmnist'], help='What is The Dataset?')
+    parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology', 'fmnist', 'kmnist', 'letter'], help='What is The Dataset?')
 
 
     return parser.parse_args()
@@ -55,30 +55,56 @@ def save_compact_json(data, output_path):
         f.write(compact_json)
 
 
+# Matches both 'model_epoch_{N}_adj_list.json' (end-of-epoch) and
+# 'model_epoch_{N}_chunk_{C}_adj_list.json' (intra-epoch chunk) files.
+STEP_PATTERN = re.compile(r"^model_epoch_(\d+)(?:_chunk_(\d+))?_adj_list\.json$")
+
+
+def parse_step(filename):
+    """
+    Parses a filename into (epoch_num, chunk_num). chunk_num is None for a
+    plain end-of-epoch file (which sorts as the last chunk of that epoch).
+    Returns (None, None) if the filename doesn't match the expected pattern.
+    """
+    match = STEP_PATTERN.match(filename)
+    if not match:
+        return None, None
+    epoch_num = int(match.group(1))
+    chunk_num = int(match.group(2)) if match.group(2) is not None else None
+    return epoch_num, chunk_num
+
+
+def format_step_label(filename):
+    """Human-readable step label: 'N' for an epoch, 'N.C' for a chunk within it."""
+    epoch_num, chunk_num = parse_step(filename)
+    if epoch_num is None:
+        return filename
+    return str(epoch_num) if chunk_num is None else f"{epoch_num}.{chunk_num}"
+
+
 def get_valid_files(folder_path, end_epoch=None):
     """
-    Scans folder for files strictly matching 'model_epoch_{N}_adj_list.json'.
-    Returns a sorted list of (number, Path) tuples.
+    Scans folder for files matching 'model_epoch_{N}_adj_list.json' or
+    'model_epoch_{N}_chunk_{C}_adj_list.json'.
+    Returns a sorted list of Path objects, ordered by epoch then chunk (a
+    plain end-of-epoch file sorts after all of that epoch's chunk files).
     """
-    # Regex to capture the number N in model_epoch_{N}_adj_list.json
-    pattern = re.compile(r"^model_epoch_(\d+)_adj_list\.json$")
-
     valid_files = []
 
     for file_path in folder_path.glob('*.json'):
-        match = pattern.match(file_path.name)
-        if match:
-            epoch_num = int(match.group(1))
-
+        epoch_num, chunk_num = parse_step(file_path.name)
+        if epoch_num is not None:
             # Apply epoch cutoff if specified
             if end_epoch is None or epoch_num <= end_epoch:
-                valid_files.append((epoch_num, file_path))
+                # None (end-of-epoch) sorts after any real chunk number
+                chunk_sort_key = chunk_num if chunk_num is not None else float('inf')
+                valid_files.append((epoch_num, chunk_sort_key, file_path))
 
-    # Sort by the extracted epoch number (1, 2, 3...)
-    valid_files.sort(key=lambda x: x[0])
+    # Sort by (epoch, chunk)
+    valid_files.sort(key=lambda x: (x[0], x[1]))
 
     # Return just the path objects, now sorted
-    return [f[1] for f in valid_files]
+    return [f[2] for f in valid_files]
 
 
 def solve_deltacon(G1, G2):
@@ -216,14 +242,15 @@ def main():
         sorted_files = get_valid_files(args.folder, args.end_epoch)
 
         if len(sorted_files) < 2:
-            print("Error: Could not find at least 2 files matching pattern 'model_epoch_{N}_adj_list.json'", flush=True)
+            print("Error: Could not find at least 2 files matching pattern 'model_epoch_{N}[_chunk_{C}]_adj_list.json'", flush=True)
             return
 
         print(f"Found {len(sorted_files)} valid files matching pattern. Starting sequential comparison...", flush=True)
 
         if args.reference_epoch is not None:
-            # ref_file = next((f for f in sorted_files if int(re.search(r'\d+', f.name).group()) == args.reference_epoch), None)
-            ref_idx = next((i for i, f in enumerate(sorted_files) if int(re.search(r'\d+', f.name).group()) == args.reference_epoch), None)
+            # Matches the first file found at that epoch: its earliest chunk if
+            # the run was chunked, otherwise its single end-of-epoch file.
+            ref_idx = next((i for i, f in enumerate(sorted_files) if parse_step(f.name)[0] == args.reference_epoch), None)
 
             if ref_idx is None:
                 print(f"Error: Reference epoch {args.reference_epoch} not found.", flush=True)
@@ -248,10 +275,10 @@ def main():
         files_to_process = [sorted_files[i] for i in files_to_process_indices]
 
         for next_file in files_to_process:
-            curr_num = re.search(r'\d+', current_file.name).group()
-            next_num = re.search(r'\d+', next_file.name).group()
+            curr_num = format_step_label(current_file.name)
+            next_num = format_step_label(next_file.name)
 
-            print(f"Comparing Epoch {curr_num} vs Epoch {next_num}...", flush=True)
+            print(f"Comparing Step {curr_num} vs Step {next_num}...", flush=True)
 
             next_adj = scripts.json_importer(next_file)
             next_G = mx.build_graph_from_adj_list(next_adj)

@@ -27,7 +27,7 @@ def parse_args():
     parser.add_argument('-L', '--adj_list', type=int, default=0, help='Save the Adj as a Json File? (1/0)', choices=[0, 1])
     parser.add_argument('-V', '--visualize', type=int, default=0, help='Visualize the Network? (1/0)', choices=[0, 1])
     parser.add_argument('-W', '--weighted', type=int, default=1, help='Does it a Weighted Graph? (1/0)', choices=[0, 1])
-    parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology', 'fmnist'], help='What is The Dataset?')
+    parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology', 'fmnist', 'kmnist', 'letter'], help='What is The Dataset?')
 
     return parser.parse_args()
 

@@ -196,7 +196,7 @@ def main():
     plt.yticks(fontsize=14, fontweight='bold')
 
     # plt.title(f"Structural Evolution: {config['title']}", fontsize=18, fontweight='bold')
-    plt.xlabel("Comparison Step (Epochs)", fontsize=14, fontweight='bold')
+    plt.xlabel("Comparison Step (Epoch or Epoch.Chunk)", fontsize=14, fontweight='bold')
     plt.ylabel(config['ylabel'], fontsize=14, fontweight='bold')
 
     plt.grid(True, linestyle='--', alpha=0.6)

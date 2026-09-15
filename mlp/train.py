@@ -54,7 +54,7 @@ def parse_args():
     parser.add_argument('-E', '--epochs', type=int, default=10, help='Number of epochs to train the model: Default is 10')
     parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 4')
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
-    parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology', 'fmnist'], help='What is The Dataset?')
+    parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology', 'fmnist', 'kmnist', 'letter'], help='What is The Dataset?')
     parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos', 'l1-erdos', 'fuzzy'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
@@ -68,6 +68,7 @@ def parse_args():
     parser.add_argument('--max_active_rate', type=float, default=0.20, help='Firing rate above this => not "rarely active" (fuzzy pruning): Default is 0.20')
     parser.add_argument('--w_small_q1', type=float, default=0.2, help='Quantile anchor for "weight is small" mu=1 (fuzzy pruning): Default is 0.2')
     parser.add_argument('--w_small_q2', type=float, default=0.6, help='Quantile anchor for "weight is small" mu=0 (fuzzy pruning): Default is 0.6')
+    parser.add_argument('-K', '--chunks_per_epoch', type=int, default=1, help='Split each epoch into this many chunks, saving a checkpoint at the end of each (Default 1 = only the end-of-epoch checkpoint, i.e. current behavior)')
 
     return parser.parse_args()
 
@@ -243,6 +244,7 @@ def main(args):
     current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
     target_folder_name = f'Dataset-UCI-{args.dataset}__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__{current_date}'
     target_directory = os.path.join(checkpoint_dir, target_folder_name)
+    os.makedirs(target_directory, exist_ok=True)
 
     # Training information
     training_info = {
@@ -309,7 +311,19 @@ def main(args):
         all_labels_train = []
         all_predictions_train = []
 
-        for inputs, labels in train_loader:
+        # Map the batch index that concludes each intra-epoch chunk (all but the
+        # last one, which coincides with the existing end-of-epoch checkpoint) to
+        # its chunk number, so we can snapshot the model mid-epoch for chunk-level
+        # DeltaCon comparisons.
+        num_batches = len(train_loader)
+        chunk_boundary_batches = {}
+        if args.chunks_per_epoch > 1 and num_batches > 1:
+            for c in range(1, args.chunks_per_epoch):
+                boundary_idx = round(c * num_batches / args.chunks_per_epoch) - 1
+                boundary_idx = max(0, min(boundary_idx, num_batches - 2))
+                chunk_boundary_batches[boundary_idx] = c
+
+        for batch_idx, (inputs, labels) in enumerate(train_loader):
             inputs, labels = inputs.to(device), labels.to(device)
             inputs = inputs.view(-1, input_size)
             optimizer.zero_grad()
@@ -326,6 +340,11 @@ def main(args):
             # Store labels and predictions for metrics calculation
             all_labels_train.extend(labels.cpu().numpy())
             all_predictions_train.extend(predicted.cpu().numpy())
+
+            if batch_idx in chunk_boundary_batches:
+                chunk_num = chunk_boundary_batches[batch_idx]
+                chunk_checkpoint_path = os.path.join(target_directory, f'model_epoch_{epoch + 1}_chunk_{chunk_num}.pth')
+                torch.save(model.state_dict(), chunk_checkpoint_path)
 
         # End timer for the current epoch
         epoch_training_time = time.time() - epoch_start_time
@@ -378,9 +397,6 @@ def main(args):
         else:
             epoch_energy = 'N/A'
         print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, 'f'Train Accuracy: {train_accuracy:.2f}%, Energy: {epoch_energy}J')
-
-        if not os.path.exists(target_directory):
-            os.makedirs(target_directory)
 
         # Save the model checkpoint
         checkpoint_path = os.path.join(target_directory, f'model_epoch_{epoch + 1}.pth')
