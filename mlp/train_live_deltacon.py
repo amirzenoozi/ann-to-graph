@@ -1,0 +1,274 @@
+import argparse
+import json
+import os
+import pathlib
+import sys
+import time
+
+import torch
+import torch.nn as nn
+import torch.optim as optim
+
+import mlp.dataset as dataset_utils
+import mlp.pruning_methods as pmethods
+
+from datetime import datetime
+from mlp.model_96 import Main96MLP
+
+
+def parse_args():
+    desc = "Train an MLP while computing DeltaCon graph-similarity live, at sub-epoch (chunk) granularity."
+    parser = argparse.ArgumentParser(description=desc)
+
+    # --- Core training options (mirrors the most important flags in mlp/train.py) ---
+    parser.add_argument('-E', '--epochs', type=int, default=10, help='Number of epochs to train the model: Default is 10')
+    parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 4')
+    parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
+    parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology', 'fmnist', 'kmnist', 'letter'], help='What is The Dataset?')
+    parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos', 'l1-erdos'])
+    parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
+    parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
+    parser.add_argument('-F', '--set_fraction', type=float, default=0.2, help='The Fraction of weight replacement in the SET method: Default is 0.2')
+    parser.add_argument('-R', '--random_init', type=bool, default=False, help='Use random initialization for the model weights: Default is False')
+    parser.add_argument('-Q', '--samples', type=int, default=0, help='Dataset Total Samples')
+
+    # --- Live DeltaCon options ---
+    parser.add_argument('-K', '--chunks_per_epoch', type=int, default=4, help='Split each epoch into this many chunks and emit a live DeltaCon reading at each boundary. Default is 4; use 1 for epoch-level only.')
+    parser.add_argument('-W', '--weighted', type=int, default=1, choices=[0, 1], help='Use edge weights (1) or just topology (0) for the live DeltaCon graph. Default is 1 (matches main.py -W).')
+    parser.add_argument('--save_checkpoints', type=int, default=0, choices=[0, 1], help='Also save a .pth at every chunk boundary, not just at epoch end. Off by default: the live metric never touches disk.')
+    parser.add_argument('--live_log_name', type=str, default='deltacon_live.jsonl', help='Filename (written inside the run folder) that live DeltaCon readings are appended to.')
+
+    return parser.parse_args()
+
+
+def get_effective_weight(module, device):
+    """
+    Returns the module's current dense weight tensor, merging torch.nn.utils.prune's
+    weight_orig/weight_mask reparametrization the same way mlp.pruning_methods.mlp_mask_remover
+    does for a saved state_dict -- but read directly off the live module, no disk round trip.
+    """
+    if hasattr(module, 'weight_mask') and hasattr(module, 'weight_orig'):
+        weight = module.weight_orig.detach() * module.weight_mask.detach()
+    else:
+        weight = module.weight.detach()
+    return weight.to(device=device, dtype=torch.float64)
+
+
+def extract_live_adjacency(model, device, weighted=True):
+    """
+    Builds the full node-to-node adjacency matrix directly from the model's Linear
+    layers' live weights via block placement (vectorized slice assignment), instead
+    of matrix.py's per-neuron Python double loop. Node ordering/count is fixed for a
+    given architecture, so no node-alignment step is needed between two snapshots.
+    """
+    linear_layers = [m for m in model.modules() if isinstance(m, nn.Linear)]
+    weights = [get_effective_weight(m, device) for m in linear_layers]
+
+    layer_sizes = [weights[0].shape[1]] + [w.shape[0] for w in weights]
+    total_nodes = sum(layer_sizes)
+
+    adjacency = torch.zeros((total_nodes, total_nodes), dtype=torch.float64, device=device)
+
+    offset = 0
+    for w in weights:
+        in_size, out_size = w.shape[1], w.shape[0]
+        # nn.Linear.weight is (out_features, in_features); adjacency[i, j] is the
+        # edge from input-side node i to output-side node j, i.e. w.T.
+        block = w.t() if weighted else (w.t() != 0).to(torch.float64)
+        adjacency[offset:offset + in_size, offset + in_size:offset + in_size + out_size] = block
+        offset += in_size
+
+    return adjacency
+
+
+def deltacon_similarity(A1, A2):
+    """
+    Same DeltaCon formula as similarity.py's solve_deltacon (Matusita distance between
+    fast-belief-propagation affinity matrices), but as a dense torch computation on
+    whatever device A1/A2 already live on, so it never needs to leave the GPU.
+    """
+    n = A1.shape[0]
+    if n == 0:
+        return 1.0
+
+    device = A1.device
+    I = torch.eye(n, dtype=torch.float64, device=device)
+
+    d1 = A1.sum(dim=1)
+    d2 = A2.sum(dim=1)
+
+    max_d = torch.max(d1.max(), d2.max()).item()
+    epsilon = 1.0 / (1.0 + max_d)
+
+    M1 = I + (epsilon ** 2) * torch.diag(d1) - epsilon * A1
+    M2 = I + (epsilon ** 2) * torch.diag(d2) - epsilon * A2
+
+    S1 = torch.linalg.solve(M1, I)
+    S2 = torch.linalg.solve(M2, I)
+
+    S1 = torch.clamp(S1, min=0)
+    S2 = torch.clamp(S2, min=0)
+
+    dist = torch.sqrt(torch.sum((torch.sqrt(S1) - torch.sqrt(S2)) ** 2)).item()
+
+    return 1.0 / (1.0 + dist)
+
+
+def append_jsonl(path, row):
+    """Appends one JSON line and flushes immediately so the file can be tailed live."""
+    with open(path, 'a') as f:
+        f.write(json.dumps(row) + '\n')
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def compute_chunk_boundaries(num_batches, chunks_per_epoch):
+    """
+    Maps the batch index that concludes each chunk to its chunk number (1..chunks_per_epoch).
+    The last batch of the epoch always closes the final chunk, so every epoch emits a reading
+    even if chunks_per_epoch doesn't evenly divide num_batches.
+    """
+    boundaries = {}
+    if chunks_per_epoch > 1 and num_batches > 1:
+        for c in range(1, chunks_per_epoch):
+            boundary_idx = round(c * num_batches / chunks_per_epoch) - 1
+            boundary_idx = max(0, min(boundary_idx, num_batches - 2))
+            boundaries[boundary_idx] = c
+    boundaries[num_batches - 1] = chunks_per_epoch
+    return boundaries
+
+
+def main(args):
+    sys.stdout.reconfigure(line_buffering=True)
+
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    print(f'Using device: {device}')
+
+    train_loader, test_loader, _ = dataset_utils.uci_dataset_loader(args.dataset, args.batch_size, train_subset_size=None if (args.samples == 0) else args.samples)
+    input_size, output_size = dataset_utils.return_dataset_shape(args.dataset)
+
+    model = Main96MLP(input_size, output_size, args.random_init).to(device)
+
+    if args.pruning_type == 'before':
+        model = pmethods.l1_pruning_technique(model, args.sparsity)
+    elif args.pruning_type == 'manual':
+        model = pmethods.random_pruning_technique(model, args.sparsity)
+    elif args.pruning_type == 'l1-erdos':
+        model = pmethods.l1_pruning_technique(model, args.sparsity)
+    elif args.pruning_type == 'erdos':
+        model = pmethods.erdos_renyi_initiate_model(model, args.sparsity)
+
+    criterion = nn.CrossEntropyLoss()
+    optimizer = optim.Adam(model.parameters(), lr=args.learning_rate)
+
+    checkpoint_dir = args.model_dir
+    os.makedirs(checkpoint_dir, exist_ok=True)
+    pruning_names = {
+        'before': 'PreTraining',
+        'none': 'None',
+        'manual': 'SetMethod',
+        'erdos': 'ErdosRenyi',
+        'after': 'PostTraining',
+        'l1-erdos': 'L1WithSET',
+    }
+    current_date = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+    target_folder_name = f'Dataset-UCI-{args.dataset}__Sparsity-{int(args.sparsity * 100)}%__Pruning-{pruning_names[args.pruning_type]}__LiveDeltaCon__{current_date}'
+    target_directory = os.path.join(checkpoint_dir, target_folder_name)
+    os.makedirs(target_directory, exist_ok=True)
+
+    live_log_path = os.path.join(target_directory, args.live_log_name)
+    print(f'Live DeltaCon readings will be appended to: {live_log_path}')
+
+    weighted = bool(args.weighted)
+    training_start_time = time.time()
+    global_batch_counter = 0
+
+    # Baseline snapshot: the model as initialized/pruned, before any training.
+    prev_chunk_snapshot = extract_live_adjacency(model, device, weighted)
+
+    for epoch in range(args.epochs):
+        model.train()
+
+        if ['manual', 'erdos', 'l1-erdos'].count(args.pruning_type) > 0:
+            model = pmethods.modify_weights_with_set(model, args.set_fraction)
+
+        # Baseline for "drift since this epoch started" -- captured after this
+        # epoch's own rewiring step, before any of its batches are trained.
+        epoch_start_snapshot = extract_live_adjacency(model, device, weighted)
+
+        total_loss = 0
+        correct_train = 0
+        total_train = 0
+
+        num_batches = len(train_loader)
+        chunk_boundary_batches = compute_chunk_boundaries(num_batches, args.chunks_per_epoch)
+
+        epoch_start_time = time.time()
+
+        for batch_idx, (inputs, labels) in enumerate(train_loader):
+            inputs, labels = inputs.to(device), labels.to(device)
+            inputs = inputs.view(-1, input_size)
+            optimizer.zero_grad()
+            outputs = model(inputs)
+            loss = criterion(outputs, labels)
+            loss.backward()
+            optimizer.step()
+            total_loss += loss.item()
+
+            _, predicted = torch.max(outputs.data, 1)
+            total_train += labels.size(0)
+            correct_train += (predicted == labels).sum().item()
+
+            global_batch_counter += 1
+
+            if batch_idx in chunk_boundary_batches:
+                chunk_num = chunk_boundary_batches[batch_idx]
+                current_snapshot = extract_live_adjacency(model, device, weighted)
+
+                deltacon_vs_prev_chunk = deltacon_similarity(prev_chunk_snapshot, current_snapshot)
+                deltacon_vs_epoch_start = deltacon_similarity(epoch_start_snapshot, current_snapshot)
+
+                row = {
+                    'epoch': epoch + 1,
+                    'chunk': chunk_num,
+                    'chunks_per_epoch': args.chunks_per_epoch,
+                    'batch_index': batch_idx,
+                    'global_batch': global_batch_counter,
+                    'deltacon_vs_prev_chunk': round(deltacon_vs_prev_chunk, 6),
+                    'deltacon_vs_epoch_start': round(deltacon_vs_epoch_start, 6),
+                    'train_loss_running_avg': round(total_loss / (batch_idx + 1), 6),
+                    'elapsed_seconds': round(time.time() - training_start_time, 3),
+                    'timestamp': datetime.now().isoformat(timespec='seconds'),
+                }
+                append_jsonl(live_log_path, row)
+                print(
+                    f"[Epoch {row['epoch']}/{args.epochs} | Chunk {chunk_num}/{args.chunks_per_epoch}] "
+                    f"DeltaCon vs prev chunk: {row['deltacon_vs_prev_chunk']:.4f} | "
+                    f"vs epoch start: {row['deltacon_vs_epoch_start']:.4f}",
+                    flush=True,
+                )
+
+                prev_chunk_snapshot = current_snapshot
+
+                if args.save_checkpoints:
+                    chunk_ckpt_path = os.path.join(target_directory, f'model_epoch_{epoch + 1}_chunk_{chunk_num}.pth')
+                    torch.save(model.state_dict(), chunk_ckpt_path)
+
+        epoch_training_time = time.time() - epoch_start_time
+        avg_train_loss = total_loss / num_batches
+        train_accuracy = 100 * correct_train / total_train
+        print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, Train Accuracy: {train_accuracy:.2f}%, Duration: {epoch_training_time:.2f}s', flush=True)
+
+        checkpoint_path = os.path.join(target_directory, f'model_epoch_{epoch + 1}.pth')
+        torch.save(model.state_dict(), checkpoint_path)
+
+    print('=====================================')
+    print('Training complete.')
+    print('Checkpoints saved in:', target_directory)
+    print('Live DeltaCon log:', live_log_path)
+    print('=====================================')
+
+
+if __name__ == '__main__':
+    args = parse_args()
+    main(args)
