@@ -1,0 +1,100 @@
+#!/bin/bash
+
+#SBATCH --ntasks=4
+#SBATCH --mem=4G
+#SBATCH --job-name=L1_vs_Erdos
+#SBATCH --partition=gpu-pre
+#SBATCH --account=ann-to-graph
+#SBATCH --time=6:00:00
+#SBATCH --output=Dataset-Normal-UCI-17__Sparsity-80__All-%j.out
+#SBATCH --error=Dataset-Normal-UCI-17__Sparsity-80__All-%j.err
+#SBATCH --gres=gpu:a100-sxm4-80gb
+
+
+# Access the custom argument passed from the command line
+RUN_NUM=$1  # $1 will hold the value passed for --number
+
+# Check if RUN_NUM was provided, otherwise default to 1
+if [ -z "$RUN_NUM" ]; then
+    RUN_NUM=1
+    echo "No RUN_NUM provided. Defaulting to $RUN_NUM."
+else
+    echo "Received RUN_NUM: $RUN_NUM"
+fi
+
+
+echo "1. Load Modules"
+module load /opt/share/modulefiles/languages/python/py-pip-22.2.2-gcc-12.1.0-linux-ubuntu22.04-zen2
+module load /opt/share/modulefiles/languages/python/3.10.8-aocc-3.2.0-linux-ubuntu22.04-zen2
+module load /opt/share/modulefiles/libs/cuda/11.8
+
+
+echo "2. Activate Virtual Env"
+cd ann-to-graph/
+source .venv/bin/activate
+export PYTHONPATH=/home/clusterusers/adouzandehzenoozi/ann-to-graph
+#python -m pip install torchprofile
+#python -m pip install codecarbon
+#python -m pip install ucimlrepo
+#python -m pip install pyRAPL
+
+echo "3. Start Training..."
+# cd mlp/
+
+
+#echo "========================="
+#echo "Training Fully-Connect..."
+#echo "========================="
+#python mlp/train.py -E 40 -P none -S 0.0 -L 0.001 -B 32 -D 17 -M "/data/users/adouzandehzenoozi/AnnToGraph/" -T "cpu"
+
+
+#echo "========================="
+#echo "Training Before..."
+#echo "========================="
+#python mlp/train.py -E 40 -P before -S 0.8 -L 0.001 -B 32 -D 17 -M "/data/users/adouzandehzenoozi/AnnToGraph/" -T "cpu" -Y "float16" 
+
+
+echo "========================="
+echo "Training L1-Erdos..."
+echo "========================="
+python mlp/train.py -E 40 -P l1-erdos -S 0.8 -L 0.001 -B 32 -D 17 -M "/data/users/adouzandehzenoozi/AnnToGraph/" -T "cpu" -Y "float16"
+
+
+
+echo "========================="
+echo "Training In..."
+echo "========================="
+python mlp/train.py -E 40 -P manual -S 0.8 -L 0.001 -B 32 -D 17 -M "/data/users/adouzandehzenoozi/AnnToGraph/" -T "cpu" -Y "float16"
+
+
+
+echo "========================="
+echo "Training Erdos..."
+echo "========================="
+python mlp/train.py -E 40 -P erdos -S 0.8 -L 0.001 -B 32 -D 17 -M "/data/users/adouzandehzenoozi/AnnToGraph/" -T "cpu" -Y "float16"
+
+
+#echo "========================="
+#echo "Training After..."
+#echo "========================="
+#python mlp/train.py -E 40 -P after -S 0.8 -L 0.001 -B 32 -D 17 -M "/data/users/adouzandehzenoozi/AnnToGraph/" -T "cpu" -Y "float16"
+
+
+echo "4. Copy The Files To Server"
+OUTPUT_FILE="/home/clusterusers/adouzandehzenoozi/Dataset-UCI-17__Sparsity-80__All-${SLURM_JOB_ID}.out"
+
+# Extract matches into an array (e.g., from lines like "Model saved to: path/to/file")
+#mapfile -t FILE_PATHS < <(grep "Checkpoints saved in:" "$OUTPUT_FILE" | awk '{print $NF}' | head -n 4)
+
+# Check how many matches were found
+#echo "Found ${#FILE_PATHS[@]} matching file paths"
+
+# Now run a specific command for each item using its index
+#echo "Running individual scp commands:"
+
+#scp "${FILE_PATHS[1]}/model.json" root@65.21.60.8:/root/unibz_plos/mnist/large/global_80_pre_model_${RUN_NUM}.json
+#scp "${FILE_PATHS[2]}/model.json" root@65.21.60.8:/root/unibz_plos/mnist/large/global_80_set_model_${RUN_NUM}.json
+#scp "${FILE_PATHS[3]}/model.json" root@65.21.60.8:/root/unibz_plos/mnist/large/global_80_post_model_${RUN_NUM}.json
+
+
+echo "5. Job Finished!"

@@ -1,0 +1,81 @@
+#!/bin/bash
+
+#SBATCH --ntasks=4
+#SBATCH --mem=64G
+#SBATCH --job-name=UCI_MLP_Model
+#SBATCH --partition=gpu-pre
+#SBATCH --account=ann-to-graph
+#SBATCH --time=12:00:00
+#SBATCH --output=Dataset-UCI-17__Adj-List-%j.out
+#SBATCH --error=Dataset-UCI-17__Adj-List-%j.err
+#SBATCH --gres=gpu:a100-sxm4-80gb
+
+
+echo "1. Load Modules"
+module load /opt/share/modulefiles/languages/python/py-pip-22.2.2-gcc-12.1.0-linux-ubuntu22.04-zen2
+module load /opt/share/modulefiles/languages/python/3.10.8-aocc-3.2.0-linux-ubuntu22.04-zen2
+module load /opt/share/modulefiles/libs/cuda/11.8
+
+
+echo "2. Activate Virtual Env"
+cd ann-to-graph/
+source .venv/bin/activate
+export PYTHONPATH=/home/clusterusers/adouzandehzenoozi/ann-to-graph
+#python -m pip install torchprofile
+#python -m pip install codecarbon
+#python -m pip install ucimlrepo
+#python -m pip install pyRAPL
+
+echo "3. Start Training..."
+
+
+echo "======================"
+echo "Extracting Adj List..."
+echo "======================"
+python main.py -P /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_l1set_epoch_1.pth  -J 0 -C 0 -L 1 -W 1 -D 17
+python main.py -P /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_l1set_epoch_60.pth  -J 0 -C 0 -L 1 -W 1 -D 17
+
+python main.py -P /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_erdos_epoch_1.pth  -J 0 -C 0 -L 1 -W 1 -D 17
+python main.py -P /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_erdos_epoch_60.pth  -J 0 -C 0 -L 1 -W 1 -D 17
+
+python main.py -P /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_in_epoch_1.pth  -J 0 -C 0 -L 1 -W 1 -D 17
+python main.py -P /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_in_epoch_60.pth  -J 0 -C 0 -L 1 -W 1 -D 17
+
+echo "======================"
+echo "Extracting Metrics...."
+echo "======================"
+python adj_list_neurons_layers_analyzer.py -P /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_l1set_epoch_1_adj_list.json -D 17 --save
+python adj_list_neurons_layers_analyzer.py -P /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_l1set_epoch_60_adj_list.json -D 17 --save
+
+python adj_list_neurons_layers_analyzer.py -P /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_erdos_epoch_1_adj_list.json -D 17 --save
+python adj_list_neurons_layers_analyzer.py -P /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_erdos_epoch_60_adj_list.json -D 17 --save
+
+python adj_list_neurons_layers_analyzer.py -P /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_in_epoch_1_adj_list.json -D 17 --save
+python adj_list_neurons_layers_analyzer.py -P /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_in_epoch_60_adj_list.json -D 17 --save
+
+echo "======================"
+echo "Check Similarities...."
+echo "======================"
+python graph_similarity.py -F /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_l1set_epoch_1_adj_list.json -S /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_l1set_epoch_60_adj_list.json -D 17 -O /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/gs_l1set.json
+
+python graph_similarity.py -F /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_erdos_epoch_1_adj_list.json -S /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_erdos_epoch_60_adj_list.json -D 17 -O /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/gs_erdos.json
+
+python graph_similarity.py -F /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_in_epoch_1_adj_list.json -S /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_in_epoch_60_adj_list.json -D 17 -O /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/gs_in.json
+
+echo "======================"
+echo "L1-WithSet Vs Erdos..."
+echo "======================"
+python graph_similarity.py -F /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_l1set_epoch_1_adj_list.json -S /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_erdos_epoch_1_adj_list.json -D 17 -O /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/gs_l1set_vs_erdos_1.json
+
+python graph_similarity.py -F /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_l1set_epoch_60_adj_list.json -S /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_erdos_epoch_60_adj_list.json -D 17 -O /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/gs_l1set_vs_erdos_60.json
+
+
+echo "======================"
+echo "In-Training Vs Erdos.."
+echo "======================"
+python graph_similarity.py -F /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_in_epoch_1_adj_list.json -S /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_erdos_epoch_1_adj_list.json -D 17 -O /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/gs_in_vs_erdos_1.json
+
+python graph_similarity.py -F /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_in_epoch_60_adj_list.json -S /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/model_erdos_epoch_60_adj_list.json -D 17 -O /home/clusterusers/adouzandehzenoozi/saved_pths/cleaned/gs_in_vs_erdos_60.json
+
+
+echo "4. Job Finished!"
