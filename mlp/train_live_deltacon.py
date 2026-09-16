@@ -114,6 +114,26 @@ def deltacon_similarity(A1, A2):
     return 1.0 / (1.0 + dist)
 
 
+def save_compressed_checkpoint(model, path):
+    """
+    Saves a merged + sparse checkpoint instead of a raw model.state_dict().
+    When pruning is active, a raw state_dict carries both weight_orig and
+    weight_mask (two full-size dense tensors) with the pruning effect not yet
+    applied -- this merges them into a single dense weight
+    (mlp.pruning_methods.mlp_mask_remover), then converts every 2D+ tensor to
+    sparse COO, the same compression mlp/train.py applies once at the very
+    end of training, just applied to every checkpoint this script writes.
+    main.py already densifies sparse tensors before loading, so these load
+    the same way any other checkpoint does.
+    """
+    cleaned_state_dict = pmethods.mlp_mask_remover(model.state_dict(), print_log=False)
+    sparse_state_dict = {
+        k: v.to_sparse() if v.ndim >= 2 else v
+        for k, v in cleaned_state_dict.items()
+    }
+    torch.save(sparse_state_dict, path)
+
+
 def append_jsonl(path, row):
     """Appends one JSON line and flushes immediately so the file can be tailed live."""
     with open(path, 'a') as f:
@@ -252,7 +272,7 @@ def main(args):
 
                 if args.save_checkpoints:
                     chunk_ckpt_path = os.path.join(target_directory, f'model_epoch_{epoch + 1}_chunk_{chunk_num}.pth')
-                    torch.save(model.state_dict(), chunk_ckpt_path)
+                    save_compressed_checkpoint(model, chunk_ckpt_path)
 
         epoch_training_time = time.time() - epoch_start_time
         avg_train_loss = total_loss / num_batches
@@ -260,7 +280,7 @@ def main(args):
         print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, Train Accuracy: {train_accuracy:.2f}%, Duration: {epoch_training_time:.2f}s', flush=True)
 
         checkpoint_path = os.path.join(target_directory, f'model_epoch_{epoch + 1}.pth')
-        torch.save(model.state_dict(), checkpoint_path)
+        save_compressed_checkpoint(model, checkpoint_path)
 
     print('=====================================')
     print('Training complete.')

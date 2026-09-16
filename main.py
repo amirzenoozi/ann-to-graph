@@ -84,6 +84,12 @@ def main(args):
         print(f"Loading the Model Checkpoint from {checkpoint_path}...")
         state_dict = torch.load(checkpoint_path, map_location=device)
         clean_state_dict = pmethods.mlp_mask_remover(state_dict, False)
+        # Some checkpoints (e.g. mlp/train_live_deltacon.py's) are saved mask-merged
+        # and sparse to save space; densify before loading into the model.
+        clean_state_dict = {
+            k: v.to_dense() if v.is_sparse else v
+            for k, v in clean_state_dict.items()
+        }
 
         # Load the checkpoint into the model
         print("Loading the Model State Dictionary...")
