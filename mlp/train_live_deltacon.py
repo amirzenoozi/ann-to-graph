@@ -15,6 +15,12 @@ import mlp.pruning_methods as pmethods
 from datetime import datetime
 from mlp.model_384 import Main384MLP
 
+try:
+    from codecarbon import EmissionsTracker
+    HAS_CODECARBON = True
+except Exception:
+    HAS_CODECARBON = False
+
 
 def parse_args():
     desc = "Train an MLP while computing DeltaCon graph-similarity live, at sub-epoch (chunk) granularity."
@@ -25,7 +31,7 @@ def parse_args():
     parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 4')
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology', 'fmnist', 'kmnist', 'letter'], help='What is The Dataset?')
-    parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos', 'l1-erdos'])
+    parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'drs', 'none', 'erdos', 'l1-erdos'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-F', '--set_fraction', type=float, default=0.2, help='The Fraction of weight replacement in the SET method: Default is 0.2')
@@ -36,7 +42,7 @@ def parse_args():
     parser.add_argument('-K', '--chunks_per_epoch', type=int, default=4, help='Split each epoch into this many chunks and emit a live DeltaCon reading at each boundary. Default is 4; use 1 for epoch-level only.')
     parser.add_argument('-W', '--weighted', type=int, default=1, choices=[0, 1], help='Use edge weights (1) or just topology (0) for the live DeltaCon graph. Default is 1 (matches main.py -W).')
     parser.add_argument('--save_checkpoints', type=int, default=0, choices=[0, 1], help='Also save a .pth at every chunk boundary, not just at epoch end. Off by default: the live metric never touches disk.')
-    parser.add_argument('--live_log_name', type=str, default='deltacon_live.jsonl', help='Filename (written inside the run folder) that live DeltaCon readings are appended to.')
+    parser.add_argument('--live_log_name', type=str, default=None, help='Filename (written inside the run folder) that DeltaCon/epoch-summary rows are appended to. Defaults to a name derived from the dataset, pruning type, sparsity and timestamp, so multiple experiments in one batch job never collide once their files are copied to a shared folder.')
 
     return parser.parse_args()
 
@@ -134,6 +140,34 @@ def save_compressed_checkpoint(model, path):
     torch.save(sparse_state_dict, path)
 
 
+def evaluate_test_set(model, test_loader, device, input_size, criterion):
+    """
+    One pass over the held-out test set: average loss and accuracy. Meant to
+    be called once per epoch (not per chunk) -- cheap enough at that rate,
+    and it's the only way to actually see whether a run is generalizing or
+    overfitting, which train-only metrics can't tell you.
+    """
+    model.eval()
+    total_loss = 0.0
+    correct = 0
+    total = 0
+    with torch.no_grad():
+        for inputs, labels in test_loader:
+            inputs, labels = inputs.to(device), labels.to(device)
+            inputs = inputs.view(-1, input_size)
+            outputs = model(inputs)
+            loss = criterion(outputs, labels)
+            total_loss += loss.item()
+
+            _, predicted = torch.max(outputs.data, 1)
+            total += labels.size(0)
+            correct += (predicted == labels).sum().item()
+
+    avg_loss = total_loss / len(test_loader)
+    accuracy = 100 * correct / total
+    return avg_loss, accuracy
+
+
 def append_jsonl(path, row):
     """Appends one JSON line and flushes immediately so the file can be tailed live."""
     with open(path, 'a') as f:
@@ -171,7 +205,7 @@ def main(args):
 
     if args.pruning_type == 'before':
         model = pmethods.l1_pruning_technique(model, args.sparsity)
-    elif args.pruning_type == 'manual':
+    elif args.pruning_type == 'drs':
         model = pmethods.random_pruning_technique(model, args.sparsity)
     elif args.pruning_type == 'l1-erdos':
         model = pmethods.l1_pruning_technique(model, args.sparsity)
@@ -186,7 +220,7 @@ def main(args):
     pruning_names = {
         'before': 'PreTraining',
         'none': 'None',
-        'manual': 'SetMethod',
+        'drs': 'DRS',
         'erdos': 'ErdosRenyi',
         'after': 'PostTraining',
         'l1-erdos': 'L1WithSET',
@@ -196,12 +230,20 @@ def main(args):
     target_directory = os.path.join(checkpoint_dir, target_folder_name)
     os.makedirs(target_directory, exist_ok=True)
 
-    live_log_path = os.path.join(target_directory, args.live_log_name)
+    if args.live_log_name is not None:
+        live_log_name = args.live_log_name
+    else:
+        live_log_name = f'deltacon_live__{args.dataset}__{pruning_names[args.pruning_type]}__Sparsity-{int(args.sparsity * 100)}__{current_date}.jsonl'
+    live_log_path = os.path.join(target_directory, live_log_name)
     print(f'Live DeltaCon readings will be appended to: {live_log_path}')
 
     weighted = bool(args.weighted)
     training_start_time = time.time()
     global_batch_counter = 0
+
+    co2_tracker = EmissionsTracker(save_to_file=False, allow_multiple_runs=True) if HAS_CODECARBON else None
+    if not HAS_CODECARBON:
+        print('codecarbon not installed -- training_co2_kg will be logged as null.')
 
     # Baseline snapshot: the model as initialized/pruned, before any training.
     prev_chunk_snapshot = extract_live_adjacency(model, device, weighted)
@@ -209,7 +251,12 @@ def main(args):
     for epoch in range(args.epochs):
         model.train()
 
-        if ['manual', 'erdos', 'l1-erdos'].count(args.pruning_type) > 0:
+        if co2_tracker is not None:
+            co2_tracker.start()
+        if torch.cuda.is_available():
+            torch.cuda.reset_peak_memory_stats()
+
+        if ['drs', 'erdos', 'l1-erdos'].count(args.pruning_type) > 0:
             model = pmethods.modify_weights_with_set(model, args.set_fraction)
 
         # Baseline for "drift since this epoch started" -- captured after this
@@ -249,6 +296,7 @@ def main(args):
                 deltacon_vs_epoch_start = deltacon_similarity(epoch_start_snapshot, current_snapshot)
 
                 row = {
+                    'type': 'chunk',
                     'epoch': epoch + 1,
                     'chunk': chunk_num,
                     'chunks_per_epoch': args.chunks_per_epoch,
@@ -277,7 +325,33 @@ def main(args):
         epoch_training_time = time.time() - epoch_start_time
         avg_train_loss = total_loss / num_batches
         train_accuracy = 100 * correct_train / total_train
-        print(f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, Train Accuracy: {train_accuracy:.2f}%, Duration: {epoch_training_time:.2f}s', flush=True)
+
+        test_loss, test_accuracy = evaluate_test_set(model, test_loader, device, input_size, criterion)
+        model.train()
+
+        epoch_co2_kg = co2_tracker.stop() if co2_tracker is not None else None
+        peak_memory_mb = round(torch.cuda.max_memory_allocated() / (1024 ** 2), 2) if torch.cuda.is_available() else None
+
+        print(
+            f'Epoch {epoch + 1}/{args.epochs}, Train Loss: {avg_train_loss:.4f}, Train Accuracy: {train_accuracy:.2f}%, '
+            f'Test Loss: {test_loss:.4f}, Test Accuracy: {test_accuracy:.2f}%, Duration: {epoch_training_time:.2f}s',
+            flush=True,
+        )
+
+        epoch_summary_row = {
+            'type': 'epoch_summary',
+            'epoch': epoch + 1,
+            'train_loss': round(avg_train_loss, 6),
+            'train_accuracy': round(train_accuracy, 4),
+            'test_loss': round(test_loss, 6),
+            'test_accuracy': round(test_accuracy, 4),
+            'epoch_duration_seconds': round(epoch_training_time, 3),
+            'peak_memory_mb': peak_memory_mb,
+            'training_co2_kg': round(epoch_co2_kg, 8) if epoch_co2_kg is not None else None,
+            'elapsed_seconds': round(time.time() - training_start_time, 3),
+            'timestamp': datetime.now().isoformat(timespec='seconds'),
+        }
+        append_jsonl(live_log_path, epoch_summary_row)
 
         checkpoint_path = os.path.join(target_directory, f'model_epoch_{epoch + 1}.pth')
         save_compressed_checkpoint(model, checkpoint_path)

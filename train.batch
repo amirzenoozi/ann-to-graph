@@ -64,7 +64,7 @@ python mlp/train.py -E 40 -P l1-erdos -S 0.8 -L 0.001 -B 32 -D 17 -M "/data/user
 echo "========================="
 echo "Training In..."
 echo "========================="
-python mlp/train.py -E 40 -P manual -S 0.8 -L 0.001 -B 32 -D 17 -M "/data/users/adouzandehzenoozi/AnnToGraph/" -T "cpu" -Y "float16"
+python mlp/train.py -E 40 -P drs -S 0.8 -L 0.001 -B 32 -D 17 -M "/data/users/adouzandehzenoozi/AnnToGraph/" -T "cpu" -Y "float16"
 
 
 

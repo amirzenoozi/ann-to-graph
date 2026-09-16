@@ -55,7 +55,7 @@ def parse_args():
     parser.add_argument('-B', '--batch_size', type=int, default=4, help='Batch size for training: Default is 4')
     parser.add_argument('-L', '--learning_rate', type=float, default=0.001, help='Learning rate for the optimizer: Default is 0.001')
     parser.add_argument('-D', '--dataset', type=str, default='breast', choices=['breast', 'mnist', 'dermatology', 'fmnist', 'kmnist', 'letter'], help='What is The Dataset?')
-    parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'manual', 'none', 'erdos', 'l1-erdos', 'fuzzy'])
+    parser.add_argument('-P', '--pruning_type', type=str, default='before', help='Type of pruning?', choices=['before', 'after', 'drs', 'none', 'erdos', 'l1-erdos', 'fuzzy'])
     parser.add_argument('-S', '--sparsity', type=float, default=0.5, help='Sparsity level for pruning: Default is 0.5')
     parser.add_argument('-M', '--model_dir', type=pathlib.Path, default='./model_checkpoints', help='Path to the model checkpoints directory: Default is ./model_checkpoints')
     parser.add_argument('-T', '--test_device', type=str, default='cuda', help='Device to evaluate the model on: Default is cuda')
@@ -213,7 +213,7 @@ def main(args):
 
     if args.pruning_type == 'before':
         model = pmethods.l1_pruning_technique(model, args.sparsity)
-    elif args.pruning_type == 'manual':
+    elif args.pruning_type == 'drs':
         model = pmethods.random_pruning_technique(model, args.sparsity)
     elif args.pruning_type == 'l1-erdos':
         model = pmethods.l1_pruning_technique(model, args.sparsity)
@@ -235,7 +235,7 @@ def main(args):
     pruning_names = {
         'before': 'PreTraining',
         'none': 'None',
-        'manual': 'SetMethod',
+        'drs': 'DRS',
         'erdos': 'ErdosRenyi',
         'after': 'PostTraining',
         'l1-erdos': 'L1WithSET',
@@ -302,7 +302,7 @@ def main(args):
             if fuzzy_tracker.is_warm():
                 verbose = (epoch == args.history_len)
                 model = fuzzy.modify_weights_with_fuzzy(model, fuzzy_tracker, args.set_fraction, args.w_small_q1, args.w_small_q2, verbose=verbose)
-        elif ['manual', 'erdos', 'l1-erdos'].count(args.pruning_type) > 0:
+        elif ['drs', 'erdos', 'l1-erdos'].count(args.pruning_type) > 0:
             model = pmethods.modify_weights_with_set(model, args.set_fraction)
 
         total_loss = 0
