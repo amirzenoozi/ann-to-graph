@@ -21,6 +21,12 @@ try:
 except Exception:
     HAS_CODECARBON = False
 
+# Fixed seed, managed manually here (not via CLI) -- edit this value directly
+# to compare specific seeds across runs. To get a fresh random seed instead,
+# replace the line below with: SEED = int(time.time())
+SEED = 42
+torch.manual_seed(SEED)
+
 
 def parse_args():
     desc = "Train an MLP while computing DeltaCon graph-similarity live, at sub-epoch (chunk) granularity."
@@ -43,6 +49,7 @@ def parse_args():
     parser.add_argument('-W', '--weighted', type=int, default=1, choices=[0, 1], help='Use edge weights (1) or just topology (0) for the live DeltaCon graph. Default is 1 (matches main.py -W).')
     parser.add_argument('--save_checkpoints', type=int, default=0, choices=[0, 1], help='Also save a .pth at every chunk boundary, not just at epoch end. Off by default: the live metric never touches disk.')
     parser.add_argument('--live_log_name', type=str, default=None, help='Filename (written inside the run folder) that DeltaCon/epoch-summary rows are appended to. Defaults to a name derived from the dataset, pruning type, sparsity and timestamp, so multiple experiments in one batch job never collide once their files are copied to a shared folder.')
+    parser.add_argument('--calibration_samples', type=int, default=5, help='Number of independently initialized/pruned (untrained) networks used to estimate the DeltaCon floor for this configuration, for Adjusted DeltaCon. Default is 5 (10 pairwise comparisons). Set to 0 to skip calibration (adjusted_* fields will be null).')
 
     return parser.parse_args()
 
@@ -118,6 +125,69 @@ def deltacon_similarity(A1, A2):
     dist = torch.sqrt(torch.sum((torch.sqrt(S1) - torch.sqrt(S2)) ** 2)).item()
 
     return 1.0 / (1.0 + dist)
+
+
+def adjusted_deltacon(raw_score, floor):
+    """
+    Rescales a raw DeltaCon score against this configuration's calibrated
+    floor (see calibrate_deltacon_floor), the same chance-correction idea
+    behind the Adjusted Rand Index: floor -> 0 (no more structural
+    relationship than independently initialized/pruned networks of this
+    same architecture would show), 1 -> 1 (identical), unchanged in between.
+    Returns None if there's no usable headroom to normalize against (floor
+    at or above 1, or no floor available).
+    """
+    if floor is None or (1.0 - floor) < 1e-9:
+        return None
+    return (raw_score - floor) / (1.0 - floor)
+
+
+def apply_initial_pruning(model, pruning_type, sparsity):
+    """One-shot pruning/init applied before training starts (shared by the
+    real model and by calibrate_deltacon_floor's untrained candidates, so
+    both go through the exact same setup)."""
+    if pruning_type == 'before':
+        model = pmethods.l1_pruning_technique(model, sparsity)
+    elif pruning_type == 'drs':
+        model = pmethods.random_pruning_technique(model, sparsity)
+    elif pruning_type == 'l1-erdos':
+        model = pmethods.l1_pruning_technique(model, sparsity)
+    elif pruning_type == 'erdos':
+        model = pmethods.erdos_renyi_initiate_model(model, sparsity)
+    return model
+
+
+def calibrate_deltacon_floor(args, input_size, output_size, device, weighted):
+    """
+    Estimates the DeltaCon floor for this run's exact configuration
+    (architecture, pruning type, sparsity): the average DeltaCon similarity
+    between independently initialized-and-pruned networks that share this
+    configuration but never see any training data -- i.e. how different two
+    networks with this same skeleton can look from random chance alone.
+
+    Draws args.calibration_samples candidates back to back off whatever the
+    ambient RNG state is (each one naturally different, since building a
+    model consumes random state), computes every pairwise raw DeltaCon score
+    between them, and returns (mean_floor, all_pairwise_scores). Returns
+    (None, []) if calibration_samples < 2 (nothing to pair up).
+    """
+    num_samples = args.calibration_samples
+    if num_samples < 2:
+        return None, []
+
+    snapshots = []
+    for i in range(num_samples):
+        candidate = Main384MLP(input_size, output_size, args.random_init).to(device)
+        candidate = apply_initial_pruning(candidate, args.pruning_type, args.sparsity)
+        snapshots.append(extract_live_adjacency(candidate, device, weighted))
+
+    scores = []
+    for i in range(len(snapshots)):
+        for j in range(i + 1, len(snapshots)):
+            scores.append(deltacon_similarity(snapshots[i], snapshots[j]))
+
+    floor = sum(scores) / len(scores)
+    return floor, scores
 
 
 def save_compressed_checkpoint(model, path):
@@ -201,16 +271,19 @@ def main(args):
     train_loader, test_loader, _ = dataset_utils.uci_dataset_loader(args.dataset, args.batch_size, train_subset_size=None if (args.samples == 0) else args.samples)
     input_size, output_size = dataset_utils.return_dataset_shape(args.dataset)
 
-    model = Main384MLP(input_size, output_size, args.random_init).to(device)
+    weighted = bool(args.weighted)
 
-    if args.pruning_type == 'before':
-        model = pmethods.l1_pruning_technique(model, args.sparsity)
-    elif args.pruning_type == 'drs':
-        model = pmethods.random_pruning_technique(model, args.sparsity)
-    elif args.pruning_type == 'l1-erdos':
-        model = pmethods.l1_pruning_technique(model, args.sparsity)
-    elif args.pruning_type == 'erdos':
-        model = pmethods.erdos_renyi_initiate_model(model, args.sparsity)
+    # Calibrate the DeltaCon floor for this exact configuration using disposable,
+    # untrained candidates, drawn before the actual model is built.
+    print(f'Calibrating DeltaCon floor from {args.calibration_samples} untrained candidate(s)...')
+    deltacon_floor, calibration_scores = calibrate_deltacon_floor(args, input_size, output_size, device, weighted)
+    if deltacon_floor is not None:
+        print(f'DeltaCon floor: {deltacon_floor:.4f} (from {len(calibration_scores)} pairwise comparisons)')
+    else:
+        print('Skipping calibration (--calibration_samples < 2) -- adjusted_* fields will be null.')
+
+    model = Main384MLP(input_size, output_size, args.random_init).to(device)
+    model = apply_initial_pruning(model, args.pruning_type, args.sparsity)
 
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.Adam(model.parameters(), lr=args.learning_rate)
@@ -237,7 +310,14 @@ def main(args):
     live_log_path = os.path.join(target_directory, live_log_name)
     print(f'Live DeltaCon readings will be appended to: {live_log_path}')
 
-    weighted = bool(args.weighted)
+    append_jsonl(live_log_path, {
+        'type': 'calibration',
+        'deltacon_floor': round(deltacon_floor, 6) if deltacon_floor is not None else None,
+        'calibration_samples': args.calibration_samples,
+        'calibration_pairwise_scores': [round(s, 6) for s in calibration_scores],
+        'timestamp': datetime.now().isoformat(timespec='seconds'),
+    })
+
     training_start_time = time.time()
     global_batch_counter = 0
 
@@ -295,6 +375,9 @@ def main(args):
                 deltacon_vs_prev_chunk = deltacon_similarity(prev_chunk_snapshot, current_snapshot)
                 deltacon_vs_epoch_start = deltacon_similarity(epoch_start_snapshot, current_snapshot)
 
+                adjusted_vs_prev_chunk = adjusted_deltacon(deltacon_vs_prev_chunk, deltacon_floor)
+                adjusted_vs_epoch_start = adjusted_deltacon(deltacon_vs_epoch_start, deltacon_floor)
+
                 row = {
                     'type': 'chunk',
                     'epoch': epoch + 1,
@@ -304,15 +387,22 @@ def main(args):
                     'global_batch': global_batch_counter,
                     'deltacon_vs_prev_chunk': round(deltacon_vs_prev_chunk, 6),
                     'deltacon_vs_epoch_start': round(deltacon_vs_epoch_start, 6),
+                    'deltacon_vs_prev_chunk_adjusted': round(adjusted_vs_prev_chunk, 6) if adjusted_vs_prev_chunk is not None else None,
+                    'deltacon_vs_epoch_start_adjusted': round(adjusted_vs_epoch_start, 6) if adjusted_vs_epoch_start is not None else None,
+                    'deltacon_floor': round(deltacon_floor, 6) if deltacon_floor is not None else None,
                     'train_loss_running_avg': round(total_loss / (batch_idx + 1), 6),
                     'elapsed_seconds': round(time.time() - training_start_time, 3),
                     'timestamp': datetime.now().isoformat(timespec='seconds'),
                 }
                 append_jsonl(live_log_path, row)
+
+                def _fmt_adjusted(value):
+                    return f'{value:.4f}' if value is not None else 'n/a'
+
                 print(
                     f"[Epoch {row['epoch']}/{args.epochs} | Chunk {chunk_num}/{args.chunks_per_epoch}] "
-                    f"DeltaCon vs prev chunk: {row['deltacon_vs_prev_chunk']:.4f} | "
-                    f"vs epoch start: {row['deltacon_vs_epoch_start']:.4f}",
+                    f"DeltaCon vs prev chunk: {row['deltacon_vs_prev_chunk']:.4f} (adj: {_fmt_adjusted(row['deltacon_vs_prev_chunk_adjusted'])}) | "
+                    f"vs epoch start: {row['deltacon_vs_epoch_start']:.4f} (adj: {_fmt_adjusted(row['deltacon_vs_epoch_start_adjusted'])})",
                     flush=True,
                 )
 
