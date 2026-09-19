@@ -68,7 +68,7 @@ python mlp/train_live_deltacon.py -E 40 -P none -S 0.0 -L 0.001 -B 32 -D kmnist 
 echo "==========================================="
 echo "Scenario 2: Normal training (generalizes)..."
 echo "==========================================="
-python mlp/train_live_deltacon.py -E 40 -P erdos -S 0.5 -L 0.001 -B 32 -D kmnist -K 4 -M "/data/users/adouzandehzenoozi/AnnToGraph/" --save_checkpoints 1 --live_log_name "normal_kmnist_deltacon.jsonl"
+python mlp/train_live_deltacon.py -E 40 -P erdos -S 0.5 -F 0.2 -L 0.001 -B 32 -D kmnist -K 4 -M "/data/users/adouzandehzenoozi/AnnToGraph/" --save_checkpoints 1 --live_log_name "normal_kmnist_deltacon.jsonl"
 
 
 
@@ -82,31 +82,49 @@ python mlp/train_live_deltacon.py -E 40 -P erdos -S 0.5 -L 0.001 -B 32 -D kmnist
 echo "==========================================="
 echo "Scenario 3: L1-Erdos..."
 echo "==========================================="
-python mlp/train_live_deltacon.py -E 40 -P l1-erdos -S 0.5 -L 0.001 -B 32 -D kmnist -K 4 -M "/data/users/adouzandehzenoozi/AnnToGraph/" --save_checkpoints 1 --live_log_name "l1erdos_kmnist_deltacon.jsonl"
+python mlp/train_live_deltacon.py -E 40 -P l1-erdos -S 0.5 -F 0.2 -L 0.001 -B 32 -D kmnist -K 4 -M "/data/users/adouzandehzenoozi/AnnToGraph/" --save_checkpoints 1 --live_log_name "l1erdos_kmnist_deltacon.jsonl"
 
 
 
 echo "==========================================="
 echo "Scenario 4: DRS..."
 echo "==========================================="
-python mlp/train_live_deltacon.py -E 40 -P drs -S 0.5 -L 0.001 -B 32 -D kmnist -K 4 -M "/data/users/adouzandehzenoozi/AnnToGraph/" --save_checkpoints 1 --live_log_name "drs_kmnist_deltacon.jsonl"
+# -F is the rewiring fraction (fraction of connections pruned-and-regrown each
+# epoch); vary this across experiments (e.g. -F 0.1, -F 0.3, -F 0.4) to study
+# its effect -- same flag already exists on the other two rewiring scenarios above.
+python mlp/train_live_deltacon.py -E 40 -P drs -S 0.5 -F 0.2 -L 0.001 -B 32 -D kmnist -K 4 -M "/data/users/adouzandehzenoozi/AnnToGraph/" --save_checkpoints 1 --live_log_name "drs_kmnist_deltacon.jsonl"
 
 
 
 echo "4. Copy The Files To Home Directory"
-OUTPUT_FILE="/home/clusterusers/adouzandehzenoozi/Dataset-KMNIST-Dermatology__Dense-Normal-Overfit-${SLURM_JOB_ID}.out"
+# --output=...%j.out above is a RELATIVE path, so SLURM writes it relative to
+# wherever `sbatch` was actually invoked from (SLURM_SUBMIT_DIR) -- not
+# necessarily $HOME. A hardcoded absolute guess here silently finds nothing
+# (0 matches, nothing copied) whenever the job is submitted from elsewhere,
+# e.g. from inside ann-to-graph/ itself.
+OUTPUT_FILE="${SLURM_SUBMIT_DIR}/Dataset-KMNIST-Dermatology__Dense-Normal-Overfit-${SLURM_JOB_ID}.out"
 DEST_DIR="$HOME/deltacon_results_${SLURM_JOB_ID}"
 mkdir -p "$DEST_DIR"
+
+if [ ! -f "$OUTPUT_FILE" ]; then
+    echo "WARNING: expected SLURM output file not found at $OUTPUT_FILE -- check SLURM_SUBMIT_DIR ($SLURM_SUBMIT_DIR) and the --output path above."
+fi
 
 # Each run prints its own "Live DeltaCon log: <path>" line right before it
 # finishes; grab every one of them and copy that file into the shared
 # results folder. Each --live_log_name above is already unique per
 # scenario, so nothing collides once they're flattened into one directory.
-mapfile -t JSONL_PATHS < <(grep "Live DeltaCon log:" "$OUTPUT_FILE" | awk '{print $NF}')
+# -oP with a lookbehind (rather than `awk '{print $NF}'`) extracts everything
+# after the literal prefix as one field, with no assumption about spaces.
+mapfile -t JSONL_PATHS < <(grep -oP '(?<=Live DeltaCon log: ).*' "$OUTPUT_FILE")
 
 echo "Found ${#JSONL_PATHS[@]} DeltaCon log(s) to copy into $DEST_DIR"
 for jsonl_path in "${JSONL_PATHS[@]}"; do
-    cp "$jsonl_path" "$DEST_DIR/"
+    if [ -f "$jsonl_path" ]; then
+        cp "$jsonl_path" "$DEST_DIR/"
+    else
+        echo "WARNING: extracted path does not exist, skipping: $jsonl_path"
+    fi
 done
 
 ls -la "$DEST_DIR"
